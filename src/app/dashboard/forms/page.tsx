@@ -1,0 +1,72 @@
+import { FileSpreadsheet } from "lucide-react";
+import { requirePortalMember } from "@/lib/auth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { PortalShell } from "@/components/PortalShell";
+import { FormsManager } from "@/components/FormsManager";
+import { PageHeader } from "@/components/PageHeader";
+import type { PortalEvent, RsvpForm } from "@/lib/types";
+
+export const dynamic = "force-dynamic";
+
+export default async function FormsPage() {
+  const member = await requirePortalMember();
+  const admin = createSupabaseAdminClient();
+
+  const [{ data: forms }, { data: events }, { data: counts }] = await Promise.all([
+    admin.from("rsvp_forms").select("*").order("created_at", { ascending: false }),
+    admin.from("events").select("*").order("event_sort_date", { ascending: false }),
+    admin.from("rsvp_responses").select("form_id"),
+  ]);
+
+  const countMap = new Map<string, number>();
+  for (const row of counts ?? []) {
+    const id = row.form_id as string;
+    countMap.set(id, (countMap.get(id) ?? 0) + 1);
+  }
+
+  const enrichedForms: RsvpForm[] = ((forms as RsvpForm[]) ?? []).map((f) => ({
+    ...f,
+    response_count: countMap.get(f.id) ?? 0,
+  }));
+
+  const totalResponses = enrichedForms.reduce(
+    (sum, form) => sum + (form.response_count ?? 0),
+    0
+  );
+
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3001";
+
+  return (
+    <PortalShell member={member}>
+      <PageHeader
+        eyebrow="Registration studio"
+        title={
+          <>
+            RSVP forms &amp; <span className="text-[var(--brand)]">subdomains</span>
+          </>
+        }
+        description="Design registration forms with custom subdomains, add banners, attach file upload questions, and export responses to CSV or a live Google Sheet whenever you need them."
+        action={
+          <div className="inline-flex items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 shadow-[var(--shadow)]">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
+              <FileSpreadsheet className="h-4 w-4" />
+            </span>
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-[15px] font-semibold text-[var(--ink)]">
+                {totalResponses}
+              </span>
+              <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                Registrations
+              </span>
+            </span>
+          </div>
+        }
+      />
+      <FormsManager
+        initialForms={enrichedForms}
+        events={(events as PortalEvent[]) ?? []}
+        rootDomain={rootDomain}
+      />
+    </PortalShell>
+  );
+}

@@ -1,0 +1,1162 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlignLeft,
+  ArrowDown,
+  ArrowUp,
+  CalendarDays,
+  Check,
+  CheckSquare,
+  ChevronDown,
+  CircleDot,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  Hash,
+  Link2,
+  Mail,
+  Paperclip,
+  Pencil,
+  Phone,
+  Plus,
+  Trash2,
+  Type,
+  Upload,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { ImageUploadInput } from "./ImageUploadInput";
+import {
+  isUploadedFile,
+  normalizeSlug,
+  type FormAnswer,
+  type FormField,
+  type FormFieldType,
+  type PortalEvent,
+  type RsvpForm,
+  type RsvpResponse,
+  type UploadedFile,
+} from "@/lib/types";
+
+type FieldTypeMeta = {
+  type: FormFieldType;
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+};
+
+const FIELD_TYPES: FieldTypeMeta[] = [
+  { type: "text", label: "Short text", hint: "Name, college, one-line answer", icon: Type },
+  { type: "textarea", label: "Long answer", hint: "Paragraph or explanation", icon: AlignLeft },
+  { type: "email", label: "Email", hint: "Validated email address", icon: Mail },
+  { type: "tel", label: "Phone", hint: "Contact number", icon: Phone },
+  { type: "number", label: "Number", hint: "Numeric value", icon: Hash },
+  { type: "date", label: "Date", hint: "Calendar date picker", icon: CalendarDays },
+  { type: "select", label: "Dropdown", hint: "Pick one from a list", icon: ChevronDown },
+  { type: "radio", label: "Single choice", hint: "Visible radio options", icon: CircleDot },
+  { type: "checkbox", label: "Multiple choice", hint: "Tick every option that applies", icon: CheckSquare },
+  { type: "file", label: "File upload", hint: "PDF, image, DOC, ZIP — any file", icon: Upload },
+  { type: "url", label: "Link", hint: "Google Drive, Docs, portfolio", icon: Link2 },
+];
+
+function typeMeta(type: FormFieldType): FieldTypeMeta {
+  return FIELD_TYPES.find((item) => item.type === type) ?? FIELD_TYPES[0];
+}
+
+function newField(type: FormFieldType): FormField {
+  const meta = typeMeta(type);
+  const hasOptions = type === "select" || type === "radio" || type === "checkbox";
+  return {
+    id: `field_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    label: "",
+    type,
+    required: false,
+    placeholder: "",
+    helpText: "",
+    options: hasOptions ? ["Option 1", "Option 2"] : undefined,
+    multiple: type === "file" ? true : undefined,
+  };
+}
+
+function formatBytes(bytes: number): string {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function FileAnswer({ file }: { file: UploadedFile }) {
+  const isImage = file.type.startsWith("image/");
+  return (
+    <a
+      href={file.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group/file inline-flex max-w-[210px] items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2 py-1.5 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+      title={file.name}
+    >
+      {isImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={file.url}
+          alt={file.name}
+          className="h-7 w-7 shrink-0 rounded object-cover"
+        />
+      ) : (
+        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[var(--brand-soft)] text-[var(--brand)]">
+          <FileText className="h-3.5 w-3.5" />
+        </span>
+      )}
+      <span className="min-w-0">
+        <span className="block truncate">{file.name}</span>
+        <span className="block text-[9.5px] font-normal text-[var(--ink-muted)]">
+          {formatBytes(file.size)}
+        </span>
+      </span>
+    </a>
+  );
+}
+
+function AnswerCell({
+  value,
+  field,
+}: {
+  value: FormAnswer | undefined;
+  field: FormField;
+}) {
+  if (value === undefined || value === null || value === "") {
+    return <span className="text-[var(--ink-muted)]">—</span>;
+  }
+
+  if (isUploadedFile(value)) return <FileAnswer file={value} />;
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return <span className="text-[var(--ink-muted)]">—</span>;
+    if (value.every(isUploadedFile)) {
+      return (
+        <div className="flex flex-col gap-1.5">
+          {value.map((file) => (
+            <FileAnswer key={file.url} file={file} />
+          ))}
+        </div>
+      );
+    }
+    return <span>{value.join(", ")}</span>;
+  }
+
+  if (field.type === "url") {
+    return (
+      <a
+        href={value}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex max-w-[220px] items-center gap-1.5 text-[var(--brand)] hover:underline"
+      >
+        <Link2 className="h-3 w-3 shrink-0" />
+        <span className="truncate">{value}</span>
+      </a>
+    );
+  }
+
+  return <span className="whitespace-pre-wrap">{value}</span>;
+}
+
+export function FormsManager({
+  initialForms,
+  events,
+  rootDomain,
+}: {
+  initialForms: RsvpForm[];
+  events: PortalEvent[];
+  rootDomain: string;
+}) {
+  const [forms, setForms] = useState<RsvpForm[]>(initialForms);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [eventId, setEventId] = useState("");
+  const [slug, setSlug] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [maxResponses, setMaxResponses] = useState("");
+  const [fields, setFields] = useState<FormField[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackTone, setFeedbackTone] = useState<"ok" | "error">("ok");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const [inspectingForm, setInspectingForm] = useState<RsvpForm | null>(null);
+  const [responses, setResponses] = useState<RsvpResponse[]>([]);
+  const [loadingResponses, setLoadingResponses] = useState(false);
+
+  const rootHost = rootDomain.replace(/^https?:\/\//, "");
+  const proto = rootHost.startsWith("localhost") ? "http" : "https";
+
+  const buildSubdomainUrl = (sub: string) => `${proto}://${sub}.${rootHost}`;
+
+  const copyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setFeedback("Copy failed — select the link manually.");
+      setFeedbackTone("error");
+    }
+  };
+
+  const resetBuilder = () => {
+    setEditingId(null);
+    setTitle("");
+    setDescription("");
+    setEventId("");
+    setSlug("");
+    setBannerUrl("");
+    setMaxResponses("");
+    setFields([]);
+  };
+
+  const startEdit = (form: RsvpForm) => {
+    setEditingId(form.id);
+    setTitle(form.title);
+    setDescription(form.description ?? "");
+    setEventId(form.event_id ?? "");
+    setSlug(form.subdomain_slug);
+    setBannerUrl(form.banner_url ?? "");
+    setMaxResponses(form.max_responses ? String(form.max_responses) : "");
+    setFields(form.fields ?? []);
+    setFeedback(null);
+    document.getElementById("form-builder")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  const addField = (type: FormFieldType) => {
+    setFields((prev) => [...prev, newField(type)]);
+  };
+
+  const updateField = (index: number, patch: Partial<FormField>) => {
+    setFields((prev) =>
+      prev.map((field, i) => (i === index ? { ...field, ...patch } : field))
+    );
+  };
+
+  const moveField = (index: number, direction: -1 | 1) => {
+    setFields((prev) => {
+      const next = [...prev];
+      const target = index + direction;
+      if (target < 0 || target >= next.length) return prev;
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  };
+
+  const removeField = (index: number) => {
+    setFields((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const addOption = (fieldIndex: number) => {
+    const field = fields[fieldIndex];
+    updateField(fieldIndex, {
+      options: [...(field.options ?? []), `Option ${(field.options?.length ?? 0) + 1}`],
+    });
+  };
+
+  const updateOption = (fieldIndex: number, optionIndex: number, value: string) => {
+    const field = fields[fieldIndex];
+    const options = [...(field.options ?? [])];
+    options[optionIndex] = value;
+    updateField(fieldIndex, { options });
+  };
+
+  const removeOption = (fieldIndex: number, optionIndex: number) => {
+    const field = fields[fieldIndex];
+    updateField(fieldIndex, {
+      options: (field.options ?? []).filter((_, i) => i !== optionIndex),
+    });
+  };
+
+  const validateFields = (): string | null => {
+    for (const [index, field] of fields.entries()) {
+      if (!field.label.trim()) {
+        return `Question ${index + 1} needs a label.`;
+      }
+      if (
+        (field.type === "select" ||
+          field.type === "radio" ||
+          field.type === "checkbox") &&
+        (field.options ?? []).filter((option) => option.trim()).length < 2
+      ) {
+        return `“${field.label}” needs at least two options.`;
+      }
+    }
+    return null;
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setFeedbackTone("ok");
+
+    if (!title.trim()) {
+      setFeedback("Give the form a title.");
+      setFeedbackTone("error");
+      return;
+    }
+
+    const fieldError = validateFields();
+    if (fieldError) {
+      setFeedback(fieldError);
+      setFeedbackTone("error");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const finalSlug = normalizeSlug(slug || title);
+      const payload = {
+        title: title.trim(),
+        description,
+        event_id: eventId || null,
+        subdomain_slug: finalSlug,
+        banner_url: bannerUrl || null,
+        max_responses: maxResponses ? Number(maxResponses) : null,
+        fields: fields.map((field) => ({
+          ...field,
+          label: field.label.trim(),
+          helpText: field.helpText?.trim() || undefined,
+          placeholder: field.placeholder?.trim() || undefined,
+          options:
+            field.type === "select" ||
+            field.type === "radio" ||
+            field.type === "checkbox"
+              ? (field.options ?? []).map((option) => option.trim()).filter(Boolean)
+              : undefined,
+        })),
+      };
+
+      const res = await fetch(editingId ? `/api/forms/${editingId}` : "/api/forms", {
+        method: editingId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          editingId ? { ...payload, is_open: forms.find((f) => f.id === editingId)?.is_open ?? true } : { ...payload, is_open: true }
+        ),
+      });
+      const data = (await res.json()) as { form?: RsvpForm; error?: string };
+      if (!res.ok || !data.form) {
+        throw new Error(data.error || "Could not save the form.");
+      }
+
+      if (editingId) {
+        setForms((prev) =>
+          prev.map((form) =>
+            form.id === editingId
+              ? {
+                  ...data.form!,
+                  response_count:
+                    form.response_count ?? data.form!.response_count ?? 0,
+                }
+              : form
+          )
+        );
+        setFeedback("Form updated. The public page is already using the new questions.");
+      } else {
+        setForms((prev) => [{ ...data.form!, response_count: 0 }, ...prev]);
+        setFeedback("Form created. Share the link and start collecting responses.");
+      }
+      setFeedbackTone("ok");
+      resetBuilder();
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Could not save the form.");
+      setFeedbackTone("error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleOpen = async (form: RsvpForm) => {
+    const res = await fetch(`/api/forms/${form.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_open: !form.is_open }),
+    });
+    const data = (await res.json()) as { form?: RsvpForm };
+    if (res.ok && data.form) {
+      setForms((prev) =>
+        prev.map((f) =>
+          f.id === form.id
+            ? { ...data.form!, response_count: f.response_count }
+            : f
+        )
+      );
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Delete this form and every response collected through it?")) return;
+    const res = await fetch(`/api/forms/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setForms((prev) => prev.filter((form) => form.id !== id));
+      if (inspectingForm?.id === id) setInspectingForm(null);
+      if (editingId === id) resetBuilder();
+    }
+  };
+
+  const openResponses = async (form: RsvpForm) => {
+    setInspectingForm(form);
+    setLoadingResponses(true);
+    try {
+      const res = await fetch(`/api/forms/${form.id}`);
+      const data = (await res.json()) as { responses?: RsvpResponse[] };
+      setResponses(data.responses ?? []);
+    } finally {
+      setLoadingResponses(false);
+    }
+  };
+
+  const eventName = (id: string | null) =>
+    events.find((event) => event.id === id)?.title ?? null;
+
+  return (
+    <div className="space-y-8">
+      {/* Builder */}
+      <form
+        id="form-builder"
+        onSubmit={handleSave}
+        className="scroll-mt-32 overflow-hidden rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] shadow-[var(--shadow)]"
+      >
+        <div className="border-b border-[var(--line)] bg-[var(--bg-soft)]/60 px-5 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]">
+                {editingId ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              </span>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
+                  {editingId ? "Edit this form" : "Build a new form"}
+                </h2>
+                <p className="text-[11px] text-[var(--ink-muted)]">
+                  Every question is yours to design. Nothing is added automatically.
+                </p>
+              </div>
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetBuilder}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+              >
+                <X className="h-3 w-3" />
+                Stop editing
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-7 p-5 sm:p-6">
+          {/* Step 1 */}
+          <section>
+            <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ink-muted)]">
+              1 · The basics
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Form title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (!editingId) setSlug(normalizeSlug(e.target.value));
+                  }}
+                  placeholder="Build with AI — Registration"
+                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Form link
+                </label>
+                <div className="flex items-center overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg)] focus-within:border-[var(--brand)]">
+                  <span className="max-w-[46%] truncate border-r border-[var(--line)] bg-[var(--bg-soft)] px-3 py-2.5 text-xs font-medium text-[var(--ink-muted)]">
+                    {proto}://
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={slug}
+                    onChange={(e) => setSlug(normalizeSlug(e.target.value))}
+                    placeholder="buildwithai"
+                    className="w-full bg-transparent px-3 py-2.5 text-sm outline-none"
+                  />
+                  <span className="max-w-[34%] truncate border-l border-[var(--line)] bg-[var(--bg-soft)] px-3 py-2.5 text-right text-xs font-medium text-[var(--ink-muted)]">
+                    .{rootHost}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Linked event
+                </label>
+                <select
+                  value={eventId}
+                  onChange={(e) => setEventId(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                >
+                  <option value="">No event linked</option>
+                  {events.map((event) => (
+                    <option key={event.id} value={event.id}>
+                      {event.title} · {event.event_month} {event.event_date_label} ({event.status})
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                  {eventId
+                    ? "A Register button will appear on this event’s card on the main site while the form is open."
+                    : "Optional — link this form so the main site shows a Register button on the event."}
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Maximum responses
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={maxResponses}
+                  onChange={(e) => setMaxResponses(e.target.value)}
+                  placeholder="Leave blank for unlimited"
+                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Intro text
+              </label>
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Venue, schedule, what to bring — shown above the questions."
+                className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+              />
+            </div>
+
+            <div className="mt-4">
+              <ImageUploadInput
+                label="Banner image (optional)"
+                folder="mulearn-chn/forms"
+                value={bannerUrl}
+                onChange={setBannerUrl}
+              />
+            </div>
+          </section>
+
+          {/* Step 2 */}
+          <section className="border-t border-[var(--line)] pt-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ink-muted)]">
+                  2 · Questions
+                </p>
+                <h3 className="mt-1 font-display text-base font-semibold text-[var(--ink)]">
+                  {fields.length === 0
+                    ? "Add your first question"
+                    : `${fields.length} question${fields.length === 1 ? "" : "s"}`}
+                </h3>
+              </div>
+              <span className="rounded-full border border-[var(--line)] bg-[var(--bg)] px-3 py-1 text-[10px] font-medium text-[var(--ink-muted)]">
+                Name, email and every field are fully manual
+              </span>
+            </div>
+
+            {fields.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--bg)] px-6 py-8 text-center">
+                <span className="mx-auto inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
+                  <Plus className="h-5 w-5" />
+                </span>
+                <p className="mt-3 text-sm font-semibold text-[var(--ink)]">
+                  Nothing is pre-filled
+                </p>
+                <p className="mx-auto mt-1 max-w-[360px] text-[12px] leading-relaxed text-[var(--ink-muted)]">
+                  Pick the fields you need from the palette below. File upload questions
+                  accept images, PDFs, documents, archives — any file.
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {fields.map((field, index) => {
+                const meta = typeMeta(field.type);
+                const Icon = meta.icon;
+                const hasOptions =
+                  field.type === "select" ||
+                  field.type === "radio" ||
+                  field.type === "checkbox";
+                return (
+                  <div
+                    key={field.id}
+                    className="rounded-2xl border border-[var(--line)] bg-[var(--bg)] p-4 transition-colors hover:border-[var(--line-strong)]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                          Question {String(index + 1).padStart(2, "0")} · {meta.label}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => moveField(index, -1)}
+                          disabled={index === 0}
+                          aria-label="Move question up"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-soft)] hover:text-[var(--brand)] disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveField(index, 1)}
+                          disabled={index === fields.length - 1}
+                          aria-label="Move question down"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-soft)] hover:text-[var(--brand)] disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeField(index)}
+                          aria-label="Remove question"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-red-500 transition-colors hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                          Question label
+                        </label>
+                        <input
+                          type="text"
+                          value={field.label}
+                          onChange={(e) => updateField(index, { label: e.target.value })}
+                          placeholder="e.g. Full name"
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                          Field type
+                        </label>
+                        <select
+                          value={field.type}
+                          onChange={(e) =>
+                            updateField(index, {
+                              type: e.target.value as FormFieldType,
+                              options: ["select", "radio", "checkbox"].includes(
+                                e.target.value
+                              )
+                                ? field.options ?? ["Option 1", "Option 2"]
+                                : undefined,
+                              multiple:
+                                e.target.value === "file" ? field.multiple ?? true : undefined,
+                            })
+                          }
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
+                        >
+                          {FIELD_TYPES.map((item) => (
+                            <option key={item.type} value={item.type}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                          Helper text
+                        </label>
+                        <input
+                          type="text"
+                          value={field.helpText ?? ""}
+                          onChange={(e) => updateField(index, { helpText: e.target.value })}
+                          placeholder="Shown under the question"
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
+                        />
+                      </div>
+
+                      {["text", "textarea", "email", "tel", "number", "url"].includes(
+                        field.type
+                      ) ? (
+                        <div>
+                          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                            Placeholder
+                          </label>
+                          <input
+                            type="text"
+                            value={field.placeholder ?? ""}
+                            onChange={(e) =>
+                              updateField(index, { placeholder: e.target.value })
+                            }
+                            placeholder="Hint inside the input"
+                            className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                            Notes
+                          </label>
+                          <div className="flex h-[34px] items-center rounded-lg border border-dashed border-[var(--line)] px-3 text-[10.5px] text-[var(--ink-muted)]">
+                            {field.type === "file"
+                              ? "Accepts any file up to 10 MB — no setup needed."
+                              : field.type === "date"
+                                ? "Respondents pick a date from a calendar."
+                                : meta.hint}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {hasOptions && (
+                      <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] p-3">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                            Options
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => addOption(index)}
+                            className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[var(--brand)] hover:underline"
+                          >
+                            <Plus className="h-3 w-3" />
+                            Add option
+                          </button>
+                        </div>
+                        <div className="space-y-1.5">
+                          {(field.options ?? []).map((option, optionIndex) => (
+                            <div key={optionIndex} className="flex items-center gap-2">
+                              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand)]" />
+                              <input
+                                type="text"
+                                value={option}
+                                onChange={(e) =>
+                                  updateOption(index, optionIndex, e.target.value)
+                                }
+                                placeholder={`Option ${optionIndex + 1}`}
+                                className="w-full rounded-md border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--brand)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => removeOption(index, optionIndex)}
+                                aria-label="Remove option"
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--ink-muted)] hover:text-red-600"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-[11px] font-medium text-[var(--ink)]">
+                        <input
+                          type="checkbox"
+                          checked={field.required}
+                          onChange={(e) =>
+                            updateField(index, { required: e.target.checked })
+                          }
+                          className="h-3.5 w-3.5 accent-[var(--brand)]"
+                        />
+                        Required
+                      </label>
+
+                      {field.type === "file" && (
+                        <label className="inline-flex items-center gap-2 text-[11px] font-medium text-[var(--ink)]">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(field.multiple)}
+                            onChange={(e) =>
+                              updateField(index, { multiple: e.target.checked })
+                            }
+                            className="h-3.5 w-3.5 accent-[var(--brand)]"
+                          />
+                          Allow multiple files
+                        </label>
+                      )}
+
+                      <span className="ml-auto inline-flex items-center gap-1.5 text-[10px] text-[var(--ink-muted)]">
+                        <Paperclip className="h-3 w-3" />
+                        {meta.hint}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Palette */}
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--bg-soft)]/60 p-3.5">
+              <p className="mb-2.5 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                Add a question
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {FIELD_TYPES.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.type}
+                      type="button"
+                      onClick={() => addField(item.type)}
+                      className="group flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] p-2.5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[var(--brand)]"
+                    >
+                      <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--brand-soft)] text-[var(--brand)]">
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[11px] font-semibold text-[var(--ink)]">
+                          {item.label}
+                        </span>
+                        <span className="mt-0.5 block text-[9.5px] leading-snug text-[var(--ink-muted)]">
+                          {item.hint}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+
+          <div className="flex flex-col gap-3 border-t border-[var(--line)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p
+              className={`text-xs ${
+                feedbackTone === "error"
+                  ? "font-medium text-red-600"
+                  : "text-[var(--ink-muted)]"
+              }`}
+            >
+              {feedback || "Forms generate a custom subdomain link and a /f/<slug> link."}
+            </p>
+            <div className="flex items-center gap-2">
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={resetBuilder}
+                  className="inline-flex items-center justify-center rounded-xl border border-[var(--line)] px-4 py-2.5 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-5 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+              >
+                {saving ? (
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                ) : editingId ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+                <span>
+                  {saving
+                    ? "Saving…"
+                    : editingId
+                      ? "Save changes"
+                      : "Create form"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {/* Forms list */}
+      <div className="space-y-4">
+        {forms.length === 0 && (
+          <div className="rounded-3xl border border-dashed border-[var(--line)] bg-[var(--bg-elev)] px-6 py-12 text-center">
+            <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
+              <FileSpreadsheet className="h-5 w-5" />
+            </span>
+            <p className="mt-3 text-sm font-semibold text-[var(--ink)]">
+              No forms yet
+            </p>
+            <p className="mx-auto mt-1 max-w-[320px] text-[12px] text-[var(--ink-muted)]">
+              Build your first form above. You decide every question, including
+              file uploads.
+            </p>
+          </div>
+        )}
+
+        {forms.map((form) => {
+          const subdomainUrl = buildSubdomainUrl(form.subdomain_slug);
+          const sheetsOrigin =
+            typeof window !== "undefined" ? window.location.origin : "";
+          const sheetsFormula = `=IMPORTDATA("${sheetsOrigin}/api/forms/${form.id}/export?token=${form.export_token}&format=sheets")`;
+          const linkedEvent = eventName(form.event_id);
+          const linkedEventRecord = events.find((event) => event.id === form.event_id);
+          const isAtCapacity =
+            Boolean(form.max_responses) &&
+            (form.response_count ?? 0) >= (form.max_responses ?? 0);
+          const registerLive =
+            Boolean(linkedEvent) &&
+            form.is_open &&
+            !isAtCapacity &&
+            linkedEventRecord?.status === "published";
+
+          return (
+            <article
+              key={form.id}
+              className={`rounded-2xl border bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] transition-all duration-300 hover:border-[var(--line-strong)] ${
+                editingId === form.id
+                  ? "border-[var(--brand)] ring-2 ring-[rgba(46,133,254,0.14)]"
+                  : "border-[var(--line)]"
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="font-display text-lg font-semibold text-[var(--ink)]">
+                      {form.title}
+                    </h3>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                        form.is_open
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-[var(--bg-soft)] text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {form.is_open ? "Open" : "Closed"}
+                    </span>
+                    <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand)]">
+                      {form.response_count ?? 0}
+                      {form.max_responses ? ` / ${form.max_responses}` : ""} responses
+                    </span>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+                    <span>
+                      {form.fields?.length ?? 0} question
+                      {(form.fields?.length ?? 0) === 1 ? "" : "s"}
+                    </span>
+                    {linkedEvent ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays className="h-3 w-3 text-[var(--brand)]" />
+                        {linkedEvent}
+                        {registerLive && (
+                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
+                            Live on main site
+                          </span>
+                        )}
+                      </span>
+                    ) : (
+                      <span>Not linked to an event</span>
+                    )}
+                  </div>
+
+                  {form.description && (
+                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--ink-muted)]">
+                      {form.description}
+                    </p>
+                  )}
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => copyText(`sub-${form.id}`, subdomainUrl)}
+                      className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--brand)]"
+                    >
+                      {copiedKey === `sub-${form.id}` ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5 text-[var(--brand)]" />
+                      )}
+                      <span className="truncate">{subdomainUrl}</span>
+                    </button>
+
+                    <a
+                      href={`/f/${form.subdomain_slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 font-medium text-[var(--brand)] transition-colors hover:bg-[var(--brand-soft)]"
+                    >
+                      <span>Open form</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(form)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openResponses(form)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Responses
+                  </button>
+
+                  <a
+                    href={`/api/forms/${form.id}/export`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    CSV
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => copyText(`gs-${form.id}`, sheetsFormula)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand-soft)] px-3 py-2 text-xs font-semibold text-[var(--brand)] transition hover:brightness-95"
+                  >
+                    {copiedKey === `gs-${form.id}` ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                    )}
+                    <span>
+                      {copiedKey === `gs-${form.id}` ? "Copied!" : "Google Sheets"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => toggleOpen(form)}
+                    className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                  >
+                    {form.is_open ? "Close form" : "Reopen form"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(form.id)}
+                    aria-label="Delete form"
+                    className="rounded-xl border border-[var(--line)] p-2 text-red-600 transition-colors hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Responses */}
+      {inspectingForm && (
+        <div className="rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-semibold text-[var(--ink)]">
+                Responses · {inspectingForm.title}
+              </h3>
+              <p className="text-xs text-[var(--ink-muted)]">
+                File answers open in a new tab. Paste the copied Google Sheets
+                formula into cell A1 for a live sheet, or download CSV anytime.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <a
+                href={`/api/forms/${inspectingForm.id}/export`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                CSV
+              </a>
+              <a
+                href="https://sheets.new"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)]"
+              >
+                New Google Sheet
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setInspectingForm(null)}
+                className="rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {loadingResponses ? (
+            <p className="py-6 text-sm text-[var(--ink-muted)]">Loading responses…</p>
+          ) : responses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--line)] px-6 py-8 text-center">
+              <p className="text-sm font-semibold text-[var(--ink)]">No responses yet</p>
+              <p className="mt-1 text-xs text-[var(--ink-muted)]">
+                Share the form link to start collecting answers.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-[var(--line)]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[var(--line)] bg-[var(--bg-soft)] uppercase tracking-wider text-[var(--ink-muted)]">
+                  <tr>
+                    <th className="whitespace-nowrap px-4 py-3">Submitted</th>
+                    {(inspectingForm.fields ?? []).map((field) => (
+                      <th key={field.id} className="min-w-[140px] px-4 py-3">
+                        {field.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--line)]">
+                  {responses.map((response) => (
+                    <tr key={response.id}>
+                      <td className="whitespace-nowrap px-4 py-3 text-[var(--ink-muted)]">
+                        {new Date(response.submitted_at).toLocaleString()}
+                      </td>
+                      {(inspectingForm.fields ?? []).map((field) => (
+                        <td key={field.id} className="px-4 py-3 text-[var(--ink)]">
+                          <AnswerCell
+                            value={response.answers?.[field.id]}
+                            field={field}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

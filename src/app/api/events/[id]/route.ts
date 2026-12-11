@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { getCurrentPortalMember } from "@/lib/auth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const member = await getCurrentPortalMember();
+  if (!member) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const body = (await request.json()) as Record<string, unknown>;
+  const allowed = [
+    "title",
+    "tag",
+    "academic_year",
+    "event_month",
+    "event_date_label",
+    "event_sort_date",
+    "description",
+    "poster_url",
+    "is_featured",
+    "status",
+  ];
+
+  const updates: Record<string, unknown> = {};
+  for (const key of allowed) {
+    if (key in body) updates[key] = body[key];
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from("events")
+    .update(updates)
+    .eq("id", id)
+    .select("*")
+    .single();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  return NextResponse.json({ event: data });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const member = await getCurrentPortalMember();
+  if (!member) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from("events").delete().eq("id", id);
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  return NextResponse.json({ ok: true });
+}
