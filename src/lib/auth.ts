@@ -11,8 +11,22 @@ export function isPortalConfigured(): boolean {
   );
 }
 
+export function isFullPortalMember(member: PortalMember): boolean {
+  return member.role === "admin" || member.role === "documentation";
+}
+
+export function canAccessEvent(
+  member: PortalMember,
+  eventId: string | null | undefined
+): boolean {
+  if (isFullPortalMember(member)) return true;
+  if (!eventId) return false;
+  return Boolean(member.allowed_event_ids?.includes(eventId));
+}
+
 /**
- * Resolves the signed-in user's portal_members record and auto-links user_id on first login.
+ * Resolves the signed-in user's portal_members record (or event_admins invites)
+ * and auto-links user_id on first login.
  */
 export async function getCurrentPortalMember(): Promise<PortalMember | null> {
   if (!isPortalConfigured()) return null;
@@ -47,18 +61,44 @@ export async function getCurrentPortalMember(): Promise<PortalMember | null> {
     throw new Error(`Database permission/query error: ${emailError.message}`);
   }
 
-  if (!byEmail) return null;
-
-  // Bind user_id on initial login so RLS checks using auth.uid() succeed directly
-  if (!byEmail.user_id) {
-    await admin
-      .from("portal_members")
-      .update({ user_id: user.id })
-      .eq("id", byEmail.id);
-    return { ...(byEmail as PortalMember), user_id: user.id };
+  if (byEmail) {
+    if (!byEmail.user_id) {
+      await admin
+        .from("portal_members")
+        .update({ user_id: user.id })
+        .eq("id", byEmail.id);
+      return { ...(byEmail as PortalMember), user_id: user.id };
+    }
+    return byEmail as PortalMember;
   }
 
-  return byEmail as PortalMember;
+  // Fallback: check event-specific collaborator admin invites
+  const { data: eventInvites, error: eventAdminError } = await admin
+    .from("event_admins")
+    .select("id, event_id, full_name, organization, created_at")
+    .ilike("email", user.email);
+
+  if (eventAdminError || !eventInvites || eventInvites.length === 0) {
+    return null;
+  }
+
+  const allowedEventIds = Array.from(
+    new Set(eventInvites.map((row) => row.event_id as string).filter(Boolean))
+  );
+
+  return {
+    id: `event_admin_${user.id}`,
+    user_id: user.id,
+    email: user.email,
+    full_name:
+      (eventInvites[0]?.full_name as string)?.trim() ||
+      user.email.split("@")[0] ||
+      "Event Admin",
+    role: "event_admin",
+    created_at:
+      (eventInvites[0]?.created_at as string) || new Date().toISOString(),
+    allowed_event_ids: allowedEventIds,
+  };
 }
 
 export async function requirePortalMember(): Promise<PortalMember> {

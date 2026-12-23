@@ -73,6 +73,9 @@ create table if not exists public.rsvp_forms (
   description text not null default '',
   subdomain_slug text unique not null check (subdomain_slug ~ '^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$'),
   banner_url text,
+  organized_by text not null default 'µLearn CHN',
+  organizer_logo_url text,
+  accent_color text,
   fields jsonb not null default '[]'::jsonb,
   max_responses integer check (max_responses is null or max_responses > 0),
   is_open boolean not null default true,
@@ -186,3 +189,33 @@ grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 grant select, insert, update, delete on public.portal_members, public.events, public.rsvp_forms, public.rsvp_responses to authenticated;
 grant select on public.events to anon;
+
+-- 5. Event-specific collaborator admins & Form organizer customization (incremental migration)
+alter table public.rsvp_forms
+  add column if not exists organized_by text not null default 'µLearn CHN',
+  add column if not exists organizer_logo_url text,
+  add column if not exists accent_color text;
+
+create table if not exists public.event_admins (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  email text not null,
+  full_name text not null default '',
+  organization text not null default '',
+  invited_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  unique (event_id, email)
+);
+
+create index if not exists idx_event_admins_event on public.event_admins (event_id);
+create index if not exists idx_event_admins_email on public.event_admins (lower(email));
+
+alter table public.event_admins enable row level security;
+
+drop policy if exists "Portal team manages event admins" on public.event_admins;
+create policy "Portal team manages event admins"
+  on public.event_admins for all
+  using (public.is_portal_member())
+  with check (public.is_portal_member());
+
+grant select, insert, update, delete on public.event_admins to authenticated;

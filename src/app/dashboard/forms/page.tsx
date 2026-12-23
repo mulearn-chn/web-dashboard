@@ -1,5 +1,5 @@
 import { FileSpreadsheet } from "lucide-react";
-import { requirePortalMember } from "@/lib/auth";
+import { isFullPortalMember, requirePortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/PortalShell";
 import { FormsManager } from "@/components/FormsManager";
@@ -10,11 +10,29 @@ export const dynamic = "force-dynamic";
 
 export default async function FormsPage() {
   const member = await requirePortalMember();
+  const fullAccess = isFullPortalMember(member);
   const admin = createSupabaseAdminClient();
+  const allowed = member.allowed_event_ids ?? [];
+
+  let formsQuery = admin
+    .from("rsvp_forms")
+    .select("*")
+    .order("created_at", { ascending: false });
+  let eventsQuery = admin
+    .from("events")
+    .select("*")
+    .order("event_sort_date", { ascending: false });
+
+  if (!fullAccess) {
+    formsQuery =
+      allowed.length > 0 ? formsQuery.in("event_id", allowed) : formsQuery.limit(0);
+    eventsQuery =
+      allowed.length > 0 ? eventsQuery.in("id", allowed) : eventsQuery.limit(0);
+  }
 
   const [{ data: forms }, { data: events }, { data: counts }] = await Promise.all([
-    admin.from("rsvp_forms").select("*").order("created_at", { ascending: false }),
-    admin.from("events").select("*").order("event_sort_date", { ascending: false }),
+    formsQuery,
+    eventsQuery,
     admin.from("rsvp_responses").select("form_id"),
   ]);
 

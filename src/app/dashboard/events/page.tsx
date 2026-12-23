@@ -1,5 +1,5 @@
 import { CalendarDays } from "lucide-react";
-import { requirePortalMember } from "@/lib/auth";
+import { isFullPortalMember, requirePortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/PortalShell";
 import { EventsManager } from "@/components/EventsManager";
@@ -10,11 +10,19 @@ export const dynamic = "force-dynamic";
 
 export default async function EventsPage() {
   const member = await requirePortalMember();
+  const fullAccess = isFullPortalMember(member);
   const admin = createSupabaseAdminClient();
-  const { data } = await admin
+  let query = admin
     .from("events")
     .select("*")
     .order("event_sort_date", { ascending: false });
+
+  if (!fullAccess) {
+    const allowed = member.allowed_event_ids ?? [];
+    query = allowed.length > 0 ? query.in("id", allowed) : query.limit(0);
+  }
+
+  const { data } = await query;
 
   const events = (data as PortalEvent[]) ?? [];
 
@@ -44,7 +52,7 @@ export default async function EventsPage() {
           </div>
         }
       />
-      <EventsManager initialEvents={events} />
+      <EventsManager initialEvents={events} canCreateOrInvite={fullAccess} />
     </PortalShell>
   );
 }

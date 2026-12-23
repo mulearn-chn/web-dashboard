@@ -61,6 +61,9 @@ export function PublicRsvpForm({
   title,
   description,
   bannerUrl,
+  organizedBy = "µLearn CHN",
+  organizerLogoUrl,
+  accentColor,
   fields,
   isOpen,
   isFull,
@@ -71,6 +74,9 @@ export function PublicRsvpForm({
   title: string;
   description: string;
   bannerUrl: string | null;
+  organizedBy?: string;
+  organizerLogoUrl?: string | null;
+  accentColor?: string | null;
   fields: FormField[];
   isOpen: boolean;
   isFull: boolean;
@@ -347,7 +353,14 @@ export function PublicRsvpForm({
   }, [eventTitle]);
 
   return (
-    <div className="portal-atmosphere relative min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+    <div
+      className="portal-atmosphere relative min-h-screen bg-[var(--bg)] text-[var(--ink)]"
+      style={
+        accentColor
+          ? ({ "--brand": accentColor } as React.CSSProperties)
+          : undefined
+      }
+    >
       <motion.div
         style={{ scaleX: progress }}
         className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-[var(--brand)]"
@@ -479,7 +492,34 @@ export function PublicRsvpForm({
                   </p>
                 )}
 
-                <div className="mt-5 grid grid-cols-2 gap-2">
+                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <MulearnLogo variant="color" className="h-4 w-auto shrink-0" />
+                    {organizerLogoUrl && (
+                      <>
+                        <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                          ×
+                        </span>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={organizerLogoUrl}
+                          alt={organizedBy}
+                          className="h-6 w-6 rounded-md object-contain"
+                        />
+                      </>
+                    )}
+                  </div>
+                  <div className="min-w-0 border-l border-[var(--line)] pl-2.5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                      Organized by
+                    </p>
+                    <p className="truncate text-[11.5px] font-semibold text-[var(--ink)]">
+                      {organizedBy || "µLearn CHN"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2">
                   <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
                     <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                       Questions

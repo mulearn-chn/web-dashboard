@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarDays, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { CalendarDays, Pencil, Plus, Star, Trash2, UserPlus, Users, X } from "lucide-react";
 import { ImageUploadInput } from "./ImageUploadInput";
-import type { EventStatus, PortalEvent } from "@/lib/types";
+import type { EventAdmin, EventStatus, PortalEvent } from "@/lib/types";
 
 const EMPTY_FORM = {
   title: "",
@@ -18,12 +18,88 @@ const EMPTY_FORM = {
   status: "published" as EventStatus,
 };
 
-export function EventsManager({ initialEvents }: { initialEvents: PortalEvent[] }) {
+export function EventsManager({
+  initialEvents,
+  canCreateOrInvite = true,
+}: {
+  initialEvents: PortalEvent[];
+  canCreateOrInvite?: boolean;
+}) {
   const [events, setEvents] = useState<PortalEvent[]>(initialEvents);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Event-specific collaborator admins state
+  const [adminsEventId, setAdminsEventId] = useState<string | null>(null);
+  const [eventAdmins, setEventAdmins] = useState<EventAdmin[]>([]);
+  const [loadingAdmins, setLoadingAdmins] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteName, setInviteName] = useState("");
+  const [inviteOrg, setInviteOrg] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [adminFeedback, setAdminFeedback] = useState<string | null>(null);
+
+  const openAdmins = async (eventId: string) => {
+    if (adminsEventId === eventId) {
+      setAdminsEventId(null);
+      return;
+    }
+    setAdminsEventId(eventId);
+    setAdminFeedback(null);
+    setLoadingAdmins(true);
+    try {
+      const res = await fetch(`/api/events/${eventId}/admins`);
+      const data = (await res.json()) as { admins?: EventAdmin[]; error?: string };
+      if (!res.ok) throw new Error(data.error || "Could not load event admins.");
+      setEventAdmins(data.admins ?? []);
+    } catch (err) {
+      setAdminFeedback(err instanceof Error ? err.message : "Load failed.");
+    } finally {
+      setLoadingAdmins(false);
+    }
+  };
+
+  const handleInviteAdmin = async (e: React.FormEvent, eventId: string) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    setInviting(true);
+    setAdminFeedback(null);
+    try {
+      const res = await fetch(`/api/events/${eventId}/admins`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: inviteEmail.trim(),
+          full_name: inviteName.trim(),
+          organization: inviteOrg.trim(),
+        }),
+      });
+      const data = (await res.json()) as { admin?: EventAdmin; error?: string };
+      if (!res.ok || !data.admin) {
+        throw new Error(data.error || "Could not invite admin.");
+      }
+      setEventAdmins((prev) => [...prev, data.admin!]);
+      setInviteEmail("");
+      setInviteName("");
+      setInviteOrg("");
+      setAdminFeedback("Event admin invited. They can sign in with this email.");
+    } catch (err) {
+      setAdminFeedback(err instanceof Error ? err.message : "Invite failed.");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (eventId: string, adminId: string) => {
+    const res = await fetch(`/api/events/${eventId}/admins?adminId=${adminId}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setEventAdmins((prev) => prev.filter((a) => a.id !== adminId));
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -94,8 +170,9 @@ export function EventsManager({ initialEvents }: { initialEvents: PortalEvent[] 
 
   return (
     <div className="space-y-8">
-      <form
-        id="event-form"
+      {(canCreateOrInvite || editingId) && (
+        <form
+          id="event-form"
         onSubmit={handleSubmit}
         className="scroll-mt-32 rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:p-6"
       >
@@ -261,6 +338,7 @@ export function EventsManager({ initialEvents }: { initialEvents: PortalEvent[] 
           <p className="mt-3 text-xs font-medium text-[var(--brand)]">{feedback}</p>
         )}
       </form>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {events.map((ev) => (
@@ -292,7 +370,19 @@ export function EventsManager({ initialEvents }: { initialEvents: PortalEvent[] 
                 {ev.description}
               </p>
 
-              <div className="mt-4 flex items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => openAdmins(ev.id)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    adminsEventId === ev.id
+                      ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
+                      : "border-[var(--line)] text-[var(--ink)] hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  }`}
+                >
+                  <Users className="h-3 w-3" />
+                  Admins
+                </button>
                 <button
                   type="button"
                   onClick={() => startEdit(ev)}
@@ -301,15 +391,124 @@ export function EventsManager({ initialEvents }: { initialEvents: PortalEvent[] 
                   <Pencil className="h-3 w-3" />
                   Edit
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleDelete(ev.id)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:border-red-300 hover:bg-red-50"
-                >
-                  <Trash2 className="h-3 w-3" />
-                  Delete
-                </button>
+                {canCreateOrInvite && (
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(ev.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:border-red-300 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Delete
+                  </button>
+                )}
               </div>
+
+              {adminsEventId === ev.id && (
+                <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--bg)] p-3 text-xs">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--ink)]">
+                      Collaborator Admins
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAdminsEventId(null)}
+                      aria-label="Close admins panel"
+                      className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  {loadingAdmins ? (
+                    <p className="text-[11px] text-[var(--ink-muted)]">Loading...</p>
+                  ) : eventAdmins.length === 0 ? (
+                    <p className="text-[11px] text-[var(--ink-muted)]">
+                      No external event admins invited yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {eventAdmins.map((adm) => (
+                        <div
+                          key={adm.id}
+                          className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-2.5 py-1.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[11px] font-semibold text-[var(--ink)]">
+                              {adm.full_name || adm.email}
+                              {adm.organization ? (
+                                <span className="ml-1.5 rounded bg-[var(--brand-soft)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--brand)]">
+                                  {adm.organization}
+                                </span>
+                              ) : null}
+                            </p>
+                            {adm.full_name && (
+                              <p className="truncate text-[10px] text-[var(--ink-muted)]">
+                                {adm.email}
+                              </p>
+                            )}
+                          </div>
+                          {canCreateOrInvite && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveAdmin(ev.id, adm.id)}
+                              aria-label="Remove event admin"
+                              className="shrink-0 text-red-500 hover:text-red-700"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {canCreateOrInvite && (
+                    <form
+                      onSubmit={(e) => handleInviteAdmin(e, ev.id)}
+                      className="mt-2.5 space-y-1.5 border-t border-[var(--line)] pt-2.5"
+                    >
+                      <input
+                        type="email"
+                        required
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        placeholder="Collaborator email"
+                        className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--brand)]"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input
+                          type="text"
+                          value={inviteName}
+                          onChange={(e) => setInviteName(e.target.value)}
+                          placeholder="Name"
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--brand)]"
+                        />
+                        <input
+                          type="text"
+                          value={inviteOrg}
+                          onChange={(e) => setInviteOrg(e.target.value)}
+                          placeholder="Org (e.g. IEEE)"
+                          className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-2.5 py-1.5 text-[11px] outline-none focus:border-[var(--brand)]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={inviting}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
+                      >
+                        <UserPlus className="h-3 w-3" />
+                        {inviting ? "Inviting..." : "Invite Event Admin"}
+                      </button>
+                    </form>
+                  )}
+
+                  {adminFeedback && (
+                    <p className="mt-1.5 text-[10.5px] font-medium text-[var(--brand)]">
+                      {adminFeedback}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </article>
         ))}

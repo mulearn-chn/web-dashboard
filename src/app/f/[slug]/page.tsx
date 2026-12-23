@@ -14,7 +14,7 @@ async function loadForm(slug: string) {
   const { data: form } = await admin
     .from("rsvp_forms")
     .select(
-      "id,title,description,subdomain_slug,banner_url,fields,max_responses,is_open,event_id"
+      "id,title,description,subdomain_slug,banner_url,organized_by,organizer_logo_url,accent_color,fields,max_responses,is_open,event_id"
     )
     .eq("subdomain_slug", slug.toLowerCase())
     .maybeSingle();
@@ -89,6 +89,9 @@ export default async function PublicFormPage({
       title={form.title}
       description={form.description ?? ""}
       bannerUrl={form.banner_url}
+      organizedBy={form.organized_by ?? "µLearn CHN"}
+      organizerLogoUrl={form.organizer_logo_url ?? null}
+      accentColor={form.accent_color ?? null}
       fields={(form.fields as FormField[]) ?? []}
       isOpen={Boolean(form.is_open)}
       isFull={isFull}

@@ -1,4 +1,4 @@
-export type PortalRole = "admin" | "documentation";
+export type PortalRole = "admin" | "documentation" | "event_admin";
 
 export type PortalMember = {
   id: string;
@@ -6,6 +6,17 @@ export type PortalMember = {
   email: string;
   full_name: string;
   role: PortalRole;
+  created_at: string;
+  allowed_event_ids?: string[];
+};
+
+export type EventAdmin = {
+  id: string;
+  event_id: string;
+  email: string;
+  full_name: string;
+  organization: string;
+  invited_by: string | null;
   created_at: string;
 };
 
@@ -96,6 +107,9 @@ export type RsvpForm = {
   description: string;
   subdomain_slug: string;
   banner_url: string | null;
+  organized_by?: string;
+  organizer_logo_url?: string | null;
+  accent_color?: string | null;
   fields: FormField[];
   max_responses: number | null;
   is_open: boolean;

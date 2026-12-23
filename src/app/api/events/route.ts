@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { normalizeSlug } from "@/lib/types";
 
@@ -10,10 +10,18 @@ export async function GET() {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
+  let query = admin
     .from("events")
     .select("*")
     .order("event_sort_date", { ascending: false });
+
+  if (!isFullPortalMember(member)) {
+    const allowed = member.allowed_event_ids ?? [];
+    if (allowed.length === 0) return NextResponse.json({ events: [] });
+    query = query.in("id", allowed);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -25,6 +33,12 @@ export async function POST(request: Request) {
   const member = await getCurrentPortalMember();
   if (!member) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isFullPortalMember(member)) {
+    return NextResponse.json(
+      { error: "Only chapter portal members can create new events." },
+      { status: 403 }
+    );
   }
 
   const body = (await request.json()) as {

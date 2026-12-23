@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   normalizeSlug,
@@ -15,10 +15,18 @@ export async function GET() {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data: forms, error } = await admin
+  let query = admin
     .from("rsvp_forms")
     .select("*")
     .order("created_at", { ascending: false });
+
+  if (!isFullPortalMember(member)) {
+    const allowed = member.allowed_event_ids ?? [];
+    if (allowed.length === 0) return NextResponse.json({ forms: [] });
+    query = query.in("event_id", allowed);
+  }
+
+  const { data: forms, error } = await query;
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -54,10 +62,20 @@ export async function POST(request: Request) {
     event_id?: string | null;
     subdomain_slug?: string;
     banner_url?: string | null;
+    organized_by?: string;
+    organizer_logo_url?: string | null;
+    accent_color?: string | null;
     fields?: FormField[];
     max_responses?: number | null;
     is_open?: boolean;
   };
+
+  if (!isFullPortalMember(member) && !canAccessEvent(member, body.event_id)) {
+    return NextResponse.json(
+      { error: "You can only create forms for events you administrate." },
+      { status: 403 }
+    );
+  }
 
   if (!body.title?.trim()) {
     return NextResponse.json({ error: "Form title is required." }, { status: 400 });
@@ -90,6 +108,9 @@ export async function POST(request: Request) {
       event_id: body.event_id || null,
       subdomain_slug: slug,
       banner_url: body.banner_url?.trim() || null,
+      organized_by: body.organized_by?.trim() || "µLearn CHN",
+      organizer_logo_url: body.organizer_logo_url?.trim() || null,
+      accent_color: body.accent_color?.trim() || null,
       fields: Array.isArray(body.fields) ? body.fields : [],
       max_responses:
         body.max_responses && Number(body.max_responses) > 0

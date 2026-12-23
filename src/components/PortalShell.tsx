@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { PortalMember } from "@/lib/types";
-import { MulearnLogo } from "./Logo";
+import { MulearnLogo, MuSymbol } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
 const SIDEBAR_STORAGE_KEY = "portal-sidebar-collapsed";
@@ -132,10 +132,17 @@ export function PortalShell({
           aria-label="µLearn CHN Portal home"
           className="group flex min-w-0 items-center gap-2"
         >
-          <MulearnLogo
-            variant="color"
-            className="h-6 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.03]"
-          />
+          {isRail ? (
+            <MuSymbol
+              variant="color"
+              className="h-7 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.05]"
+            />
+          ) : (
+            <MulearnLogo
+              variant="color"
+              className="h-6 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.03]"
+            />
+          )}
           {!isRail && (
             <span className="flex items-center gap-2 overflow-hidden">
               <span className="border-l-2 border-[var(--line)] pl-2 font-word text-[12px] tracking-wide text-[var(--ink)]">

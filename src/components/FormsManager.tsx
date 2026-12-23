@@ -212,6 +212,9 @@ export function FormsManager({
   const [eventId, setEventId] = useState("");
   const [slug, setSlug] = useState("");
   const [bannerUrl, setBannerUrl] = useState("");
+  const [organizedBy, setOrganizedBy] = useState("µLearn CHN");
+  const [organizerLogoUrl, setOrganizerLogoUrl] = useState("");
+  const [accentColor, setAccentColor] = useState("");
   const [maxResponses, setMaxResponses] = useState("");
   const [fields, setFields] = useState<FormField[]>([]);
   const [fieldSearch, setFieldSearch] = useState("");
@@ -247,6 +250,9 @@ export function FormsManager({
     setEventId("");
     setSlug("");
     setBannerUrl("");
+    setOrganizedBy("µLearn CHN");
+    setOrganizerLogoUrl("");
+    setAccentColor("");
     setMaxResponses("");
     setFields([]);
   };
@@ -258,6 +264,9 @@ export function FormsManager({
     setEventId(form.event_id ?? "");
     setSlug(form.subdomain_slug);
     setBannerUrl(form.banner_url ?? "");
+    setOrganizedBy(form.organized_by || "µLearn CHN");
+    setOrganizerLogoUrl(form.organizer_logo_url ?? "");
+    setAccentColor(form.accent_color ?? "");
     setMaxResponses(form.max_responses ? String(form.max_responses) : "");
     setFields(form.fields ?? []);
     setFeedback(null);
@@ -356,6 +365,9 @@ export function FormsManager({
         event_id: eventId || null,
         subdomain_slug: finalSlug,
         banner_url: bannerUrl || null,
+        organized_by: organizedBy.trim() || "µLearn CHN",
+        organizer_logo_url: organizerLogoUrl.trim() || null,
+        accent_color: accentColor.trim() || null,
         max_responses: maxResponses ? Number(maxResponses) : null,
         fields: fields.map((field) => ({
           ...field,
@@ -365,7 +377,8 @@ export function FormsManager({
           options:
             field.type === "select" ||
             field.type === "radio" ||
-            field.type === "checkbox"
+            field.type === "checkbox" ||
+            field.type === "multiselect"
               ? (field.options ?? []).map((option) => option.trim()).filter(Boolean)
               : undefined,
         })),
@@ -584,6 +597,78 @@ export function FormsManager({
                 placeholder="Venue, schedule, what to bring — shown above the questions."
                 className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
               />
+            </div>
+
+            {/* Organized By & Branding Customization */}
+            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--bg-soft)]/50 p-4">
+              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                Organized By &amp; Form Customization
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Organized By
+                  </label>
+                  <input
+                    type="text"
+                    value={organizedBy}
+                    onChange={(e) => setOrganizedBy(e.target.value)}
+                    placeholder="µLearn CHN"
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                  />
+                  <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                    Defaults to µLearn CHN. Add partner orgs like &ldquo;µLearn CHN × IEEE SB CEC&rdquo;.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    Form Accent Color
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {[
+                      { label: "Default", value: "" },
+                      { label: "Pool Blue", value: "#1B5FD0" },
+                      { label: "Coral", value: "#FF5E4D" },
+                      { label: "Violet", value: "#7C3AED" },
+                      { label: "Emerald", value: "#10B981" },
+                      { label: "Amber", value: "#D97706" },
+                    ].map((swatch) => {
+                      const active = accentColor === swatch.value;
+                      return (
+                        <button
+                          key={swatch.label}
+                          type="button"
+                          onClick={() => setAccentColor(swatch.value)}
+                          title={swatch.label}
+                          className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                            active
+                              ? "border-[var(--ink)] bg-[var(--bg-elev)] text-[var(--ink)] shadow-sm"
+                              : "border-[var(--line)] bg-[var(--bg-elev)]/70 text-[var(--ink-muted)] hover:border-[var(--line-strong)]"
+                          }`}
+                        >
+                          {swatch.value && (
+                            <span
+                              className="h-3 w-3 rounded-full"
+                              style={{ backgroundColor: swatch.value }}
+                            />
+                          )}
+                          <span>{swatch.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <ImageUploadInput
+                  label="Collaborator Organization Logo (optional — shown alongside µLearn CHN)"
+                  folder="mulearn-chn/organizers"
+                  value={organizerLogoUrl}
+                  onChange={setOrganizerLogoUrl}
+                />
+              </div>
             </div>
 
             <div className="mt-4">
@@ -1015,6 +1100,17 @@ export function FormsManager({
                   </div>
 
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink)]">
+                      {form.organizer_logo_url && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={form.organizer_logo_url}
+                          alt=""
+                          className="h-3.5 w-3.5 rounded-full object-cover"
+                        />
+                      )}
+                      Organized by: {form.organized_by || "µLearn CHN"}
+                    </span>
                     <span>
                       {form.fields?.length ?? 0} question
                       {(form.fields?.length ?? 0) === 1 ? "" : "s"}

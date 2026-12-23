@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function PATCH(
@@ -12,6 +12,9 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
+  if (!canAccessEvent(member, id)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const body = (await request.json()) as Record<string, unknown>;
   const allowed = [
     "title",
@@ -52,6 +55,12 @@ export async function DELETE(
   const member = await getCurrentPortalMember();
   if (!member) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isFullPortalMember(member)) {
+    return NextResponse.json(
+      { error: "Only chapter portal members can delete events." },
+      { status: 403 }
+    );
   }
 
   const { id } = await context.params;

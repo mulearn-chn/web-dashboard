@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { normalizeSlug, RESERVED_SUBDOMAINS, SUBDOMAIN_REGEX } from "@/lib/types";
 
@@ -27,6 +27,9 @@ export async function GET(
 
   if (formErr || !form) {
     return NextResponse.json({ error: "Form not found." }, { status: 404 });
+  }
+  if (!canAccessEvent(member, form.event_id as string | null)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (resErr) {
     return NextResponse.json({ error: resErr.message }, { status: 500 });
@@ -64,6 +67,9 @@ export async function PATCH(
     "description",
     "event_id",
     "banner_url",
+    "organized_by",
+    "organizer_logo_url",
+    "accent_color",
     "fields",
     "max_responses",
     "is_open",
@@ -72,6 +78,16 @@ export async function PATCH(
   }
 
   const admin = createSupabaseAdminClient();
+  if (!isFullPortalMember(member)) {
+    const { data: existing } = await admin
+      .from("rsvp_forms")
+      .select("event_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (!canAccessEvent(member, existing?.event_id as string | null)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+  }
   const { data, error } = await admin
     .from("rsvp_forms")
     .update(updates)
@@ -96,6 +112,16 @@ export async function DELETE(
 
   const { id } = await context.params;
   const admin = createSupabaseAdminClient();
+  if (!isFullPortalMember(member)) {
+    const { data: existing } = await admin
+      .from("rsvp_forms")
+      .select("event_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (!canAccessEvent(member, existing?.event_id as string | null)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+  }
   const { error } = await admin.from("rsvp_forms").delete().eq("id", id);
 
   if (error) {
