@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { CalendarDays, Pencil, Plus, Star, Trash2, UserPlus, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowUpRight, CalendarDays, LayoutDashboard, Pencil, Plus, Star, Trash2, UserPlus, Users, X } from "lucide-react";
 import { ImageUploadInput } from "./ImageUploadInput";
 import type { EventAdmin, EventStatus, PortalEvent } from "@/lib/types";
 
@@ -26,10 +27,19 @@ export function EventsManager({
   canCreateOrInvite?: boolean;
 }) {
   const [events, setEvents] = useState<PortalEvent[]>(initialEvents);
+  const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("new") === "1" && canCreateOrInvite) {
+      setShowForm(true);
+    }
+  }, [canCreateOrInvite]);
 
   // Event-specific collaborator admins state
   const [adminsEventId, setAdminsEventId] = useState<string | null>(null);
@@ -103,11 +113,13 @@ export function EventsManager({
 
   const resetForm = () => {
     setEditingId(null);
+    setShowForm(false);
     setForm(EMPTY_FORM);
   };
 
   const startEdit = (ev: PortalEvent) => {
     setEditingId(ev.id);
+    setShowForm(true);
     setForm({
       title: ev.title,
       tag: ev.tag,
@@ -148,9 +160,11 @@ export function EventsManager({
       if (editingId) {
         setEvents((prev) => prev.map((x) => (x.id === editingId ? data.event! : x)));
         setFeedback("Event updated.");
+        setCreatedEventId(data.event.id);
       } else {
         setEvents((prev) => [data.event!, ...prev]);
         setFeedback("Event published.");
+        setCreatedEventId(data.event.id);
       }
       resetForm();
     } catch (err) {
@@ -169,8 +183,30 @@ export function EventsManager({
   };
 
   return (
-    <div className="space-y-8">
-      {(canCreateOrInvite || editingId) && (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--ink-muted)]">
+          {events.length} event{events.length === 1 ? "" : "s"}
+        </p>
+
+        {canCreateOrInvite && !showForm && !editingId && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setForm(EMPTY_FORM);
+              setFeedback(null);
+              setShowForm(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] px-4 py-2.5 text-xs font-semibold text-white shadow-[3px_3px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            Create an Event
+          </button>
+        )}
+      </div>
+
+      {((showForm && canCreateOrInvite) || editingId) && (
         <form
           id="event-form"
         onSubmit={handleSubmit}
@@ -180,15 +216,13 @@ export function EventsManager({
           <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
             {editingId ? "Edit Event" : "Add New Event"}
           </h2>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs font-semibold text-[var(--brand)] hover:underline"
-            >
-              Cancel editing
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={resetForm}
+            className="text-xs font-semibold text-[var(--brand)] hover:underline"
+          >
+            {editingId ? "Cancel editing" : "Close"}
+          </button>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -335,7 +369,18 @@ export function EventsManager({
         </div>
 
         {feedback && (
-          <p className="mt-3 text-xs font-medium text-[var(--brand)]">{feedback}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-[var(--brand)]">
+            <span>{feedback}</span>
+            {createdEventId && (
+              <Link
+                href={`/dashboard/events/${createdEventId}`}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--sun)] px-3 py-1 text-[11px] font-semibold text-[#0B2463] transition hover:brightness-105"
+              >
+                Open Event Dashboard
+                <ArrowUpRight className="h-3 w-3" />
+              </Link>
+            )}
+          </div>
         )}
       </form>
       )}
@@ -346,11 +391,13 @@ export function EventsManager({
             key={ev.id}
             className="group flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] transition-all duration-300 hover:-translate-y-1 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow)]"
           >
-            <img
-              src={ev.poster_url}
-              alt={ev.title}
-              className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-            />
+            <Link href={`/dashboard/events/${ev.id}`} className="block overflow-hidden">
+              <img
+                src={ev.poster_url}
+                alt={ev.title}
+                className="h-48 w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+              />
+            </Link>
             <div className="flex flex-1 flex-col p-4">
               <div className="flex items-center justify-between gap-2 text-xs text-[var(--brand)]">
                 <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -362,15 +409,25 @@ export function EventsManager({
                 </span>
               </div>
 
-              <h3 className="mt-2 flex items-center gap-1.5 font-display text-base font-semibold text-[var(--ink)]">
+              <Link
+                href={`/dashboard/events/${ev.id}`}
+                className="mt-2 flex items-center gap-1.5 font-display text-base font-semibold text-[var(--ink)] transition-colors hover:text-[var(--brand)]"
+              >
                 {ev.is_featured && <Star className="h-3.5 w-3.5 text-amber-500" />}
                 <span>{ev.title}</span>
-              </h3>
+              </Link>
               <p className="mt-1.5 flex-1 text-xs leading-relaxed text-[var(--ink-muted)]">
                 {ev.description}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+                <Link
+                  href={`/dashboard/events/${ev.id}`}
+                  className="mr-auto inline-flex items-center gap-1 rounded-lg border border-[var(--line-strong)] bg-[var(--sun)] px-2.5 py-1.5 text-xs font-semibold text-[#0B2463] transition hover:brightness-105"
+                >
+                  <LayoutDashboard className="h-3 w-3" />
+                  Dashboard
+                </Link>
                 <button
                   type="button"
                   onClick={() => openAdmins(ev.id)}

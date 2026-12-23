@@ -218,4 +218,5 @@ create policy "Portal team manages event admins"
   using (public.is_portal_member())
   with check (public.is_portal_member());
 
+grant all on public.event_admins to service_role;
 grant select, insert, update, delete on public.event_admins to authenticated;

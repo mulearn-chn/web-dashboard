@@ -349,7 +349,7 @@ export function PublicRsvpForm({
 
   const eventBadge = useMemo(() => {
     if (eventTitle) return eventTitle;
-    return "Chapter RSVP";
+    return "Data Collection";
   }, [eventTitle]);
 
   return (

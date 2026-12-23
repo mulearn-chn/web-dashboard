@@ -689,7 +689,7 @@ export default async function DashboardHomePage() {
               {recentEvents.map((event) => (
                 <Link
                   key={event.id}
-                  href="/dashboard/events"
+                  href={`/dashboard/events/${event.id}`}
                   className="group flex items-center gap-3 rounded-2xl border border-transparent p-2 transition-all duration-300 hover:border-[var(--line)] hover:bg-[var(--bg-soft)] sm:gap-4"
                 >
                   <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--bg-soft)] sm:h-16 sm:w-16">

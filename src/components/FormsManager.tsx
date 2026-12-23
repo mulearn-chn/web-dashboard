@@ -200,16 +200,24 @@ export function FormsManager({
   initialForms,
   events,
   rootDomain,
+  defaultEventId,
 }: {
   initialForms: RsvpForm[];
   events: PortalEvent[];
   rootDomain: string;
+  defaultEventId?: string;
 }) {
   const [forms, setForms] = useState<RsvpForm[]>(initialForms);
+  const [showBuilder, setShowBuilder] = useState(false);
+  const [formFilter, setFormFilter] = useState<"all" | "data_collection" | "event">("all");
+  const [listSearch, setListSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [eventId, setEventId] = useState("");
+  const [eventId, setEventId] = useState(defaultEventId ?? "");
+  const [formPurpose, setFormPurpose] = useState<"event" | "data_collection">(
+    defaultEventId ? "event" : "data_collection"
+  );
   const [slug, setSlug] = useState("");
   const [bannerUrl, setBannerUrl] = useState("");
   const [organizedBy, setOrganizedBy] = useState("µLearn CHN");
@@ -245,9 +253,11 @@ export function FormsManager({
 
   const resetBuilder = () => {
     setEditingId(null);
+    setShowBuilder(false);
     setTitle("");
     setDescription("");
-    setEventId("");
+    setEventId(defaultEventId ?? "");
+    setFormPurpose(defaultEventId ? "event" : "data_collection");
     setSlug("");
     setBannerUrl("");
     setOrganizedBy("µLearn CHN");
@@ -259,9 +269,11 @@ export function FormsManager({
 
   const startEdit = (form: RsvpForm) => {
     setEditingId(form.id);
+    setShowBuilder(true);
     setTitle(form.title);
     setDescription(form.description ?? "");
     setEventId(form.event_id ?? "");
+    setFormPurpose(form.event_id ? "event" : "data_collection");
     setSlug(form.subdomain_slug);
     setBannerUrl(form.banner_url ?? "");
     setOrganizedBy(form.organized_by || "µLearn CHN");
@@ -362,7 +374,7 @@ export function FormsManager({
       const payload = {
         title: title.trim(),
         description,
-        event_id: eventId || null,
+        event_id: formPurpose === "event" ? eventId || null : null,
         subdomain_slug: finalSlug,
         banner_url: bannerUrl || null,
         organized_by: organizedBy.trim() || "µLearn CHN",
@@ -466,9 +478,108 @@ export function FormsManager({
   const eventName = (id: string | null) =>
     events.find((event) => event.id === id)?.title ?? null;
 
+  const filteredForms = forms.filter((form) => {
+    if (formFilter === "data_collection" && form.event_id) return false;
+    if (formFilter === "event" && !form.event_id) return false;
+    const q = listSearch.trim().toLowerCase();
+    if (!q) return true;
+    const evTitle = eventName(form.event_id)?.toLowerCase() ?? "";
+    return (
+      form.title.toLowerCase().includes(q) ||
+      form.subdomain_slug.toLowerCase().includes(q) ||
+      (form.organized_by ?? "").toLowerCase().includes(q) ||
+      evTitle.includes(q)
+    );
+  });
+
+  const TILE_COLORS = [
+    "#16A34A",
+    "#0EA5E9",
+    "#2563EB",
+    "#D97706",
+    "#7C3AED",
+    "#E11D48",
+    "#059669",
+  ];
+
+  const tileColorFor = (form: RsvpForm, idx: number) =>
+    form.accent_color || TILE_COLORS[idx % TILE_COLORS.length];
+
+  const monogramFor = (name: string) => {
+    const clean = name.trim().replace(/[^a-zA-Z0-9 ]/g, "");
+    if (!clean) return "Fm";
+    const words = clean.split(/\s+/);
+    if (words.length >= 2) {
+      return (words[0][0] + words[1][0]).replace(/^./, (c) => c.toUpperCase());
+    }
+    return clean.slice(0, 2).replace(/^./, (c) => c.toUpperCase());
+  };
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Top Action & Filter Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {!defaultEventId && (
+            <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] p-1">
+              {(
+                [
+                  { id: "all", label: `All (${forms.length})` },
+                  {
+                    id: "data_collection",
+                    label: `Data Collection (${forms.filter((f) => !f.event_id).length})`,
+                  },
+                  {
+                    id: "event",
+                    label: `Event RSVP (${forms.filter((f) => Boolean(f.event_id)).length})`,
+                  },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setFormFilter(pill.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    formFilter === pill.id
+                      ? "bg-[var(--brand)] text-white"
+                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="relative w-full sm:w-52">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
+            <input
+              type="text"
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              placeholder="Search forms..."
+              className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] py-2 pl-8 pr-3 text-xs outline-none focus:border-[var(--brand)]"
+            />
+          </div>
+        </div>
+
+        {!showBuilder && !editingId && (
+          <button
+            type="button"
+            onClick={() => {
+              resetBuilder();
+              setShowBuilder(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] px-4 py-2.5 text-xs font-semibold text-white shadow-[3px_3px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            {defaultEventId ? "Create Event RSVP Form" : "New Data Collection Form"}
+          </button>
+        )}
+      </div>
+
       {/* Builder */}
+      {(showBuilder || editingId) && (
       <form
         id="form-builder"
         onSubmit={handleSave}
@@ -482,23 +593,27 @@ export function FormsManager({
               </span>
               <div>
                 <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
-                  {editingId ? "Edit this form" : "Build a new form"}
+                  {editingId
+                    ? "Edit this form"
+                    : defaultEventId
+                      ? "Create Event RSVP Form"
+                      : "Create Data Collection Form"}
                 </h2>
                 <p className="text-[11px] text-[var(--ink-muted)]">
-                  Every question is yours to design. Nothing is added automatically.
+                  {defaultEventId
+                    ? "Linked directly to this event."
+                    : "Standalone data collection form. Event-specific RSVP forms are created inside each event’s dashboard."}
                 </p>
               </div>
             </div>
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetBuilder}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
-              >
-                <X className="h-3 w-3" />
-                Stop editing
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={resetBuilder}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink-muted)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
+            >
+              <X className="h-3 w-3" />
+              {editingId ? "Stop editing" : "Close"}
+            </button>
           </div>
         </div>
 
@@ -550,25 +665,30 @@ export function FormsManager({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Linked event
+                  Form type
                 </label>
-                <select
-                  value={eventId}
-                  onChange={(e) => setEventId(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
-                >
-                  <option value="">No event linked</option>
-                  {events.map((event) => (
-                    <option key={event.id} value={event.id}>
-                      {event.title} · {event.event_month} {event.event_date_label} ({event.status})
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--ink-muted)]">
-                  {eventId
-                    ? "A Register button will appear on this event’s card on the main site while the form is open."
-                    : "Optional — link this form so the main site shows a Register button on the event."}
-                </p>
+                {defaultEventId ? (
+                  <p className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)]">
+                    Event RSVP · {eventName(defaultEventId) || "Linked Event"}
+                  </p>
+                ) : editingId && formPurpose === "event" ? (
+                  <select
+                    value={eventId}
+                    onChange={(e) => setEventId(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                  >
+                    <option value="">No event linked</option>
+                    {events.map((event) => (
+                      <option key={event.id} value={event.id}>
+                        {event.title} · {event.event_month} {event.event_date_label} ({event.status})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                    Standalone Data Collection form. (Event RSVP forms are created from each event&apos;s dashboard.)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1035,25 +1155,28 @@ export function FormsManager({
           </div>
         </div>
       </form>
+      )}
 
-      {/* Forms list */}
+      {/* Unified Forms Grid */}
       <div className="space-y-4">
-        {forms.length === 0 && (
+        {filteredForms.length === 0 && (
           <div className="rounded-3xl border border-dashed border-[var(--line)] bg-[var(--bg-elev)] px-6 py-12 text-center">
             <span className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
               <FileSpreadsheet className="h-5 w-5" />
             </span>
             <p className="mt-3 text-sm font-semibold text-[var(--ink)]">
-              No forms yet
+              No forms found
             </p>
-            <p className="mx-auto mt-1 max-w-[320px] text-[12px] text-[var(--ink-muted)]">
-              Build your first form above. You decide every question, including
-              file uploads.
+            <p className="mx-auto mt-1 max-w-[340px] text-[12px] text-[var(--ink-muted)]">
+              {forms.length === 0
+                ? "Create your first data collection form using the button above."
+                : "Try clearing your search or switching the form filter."}
             </p>
           </div>
         )}
 
-        {forms.map((form) => {
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        {filteredForms.map((form, idx) => {
           const subdomainUrl = buildSubdomainUrl(form.subdomain_slug);
           const sheetsOrigin =
             typeof window !== "undefined" ? window.location.origin : "";
@@ -1072,35 +1195,45 @@ export function FormsManager({
           return (
             <article
               key={form.id}
-              className={`rounded-2xl border bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] transition-all duration-300 hover:border-[var(--line-strong)] ${
+              className={`flex flex-col justify-between rounded-2xl border bg-[var(--bg-elev)] p-4 shadow-[var(--shadow)] transition-all duration-200 hover:border-[var(--line-strong)] ${
                 editingId === form.id
                   ? "border-[var(--brand)] ring-2 ring-[rgba(46,133,254,0.14)]"
                   : "border-[var(--line)]"
               }`}
             >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="font-display text-lg font-semibold text-[var(--ink)]">
-                      {form.title}
-                    </h3>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
-                        form.is_open
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-[var(--bg-soft)] text-[var(--ink-muted)]"
-                      }`}
-                    >
-                      {form.is_open ? "Open" : "Closed"}
-                    </span>
-                    <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand)]">
+              <div>
+                <div className="flex items-start gap-3">
+                  <span
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl font-display text-lg font-bold text-white shadow-sm"
+                    style={{ backgroundColor: tileColorFor(form, idx) }}
+                  >
+                    {monogramFor(form.title)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="truncate font-display text-base font-bold text-[var(--ink)]">
+                        {form.title}
+                      </h3>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-semibold uppercase ${
+                          form.is_open
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-[var(--bg-soft)] text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {form.is_open ? "Open" : "Closed"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
                       {form.response_count ?? 0}
-                      {form.max_responses ? ` / ${form.max_responses}` : ""} responses
-                    </span>
+                      {form.max_responses ? ` / ${form.max_responses}` : ""} responses ·{" "}
+                      {form.fields?.length ?? 0} Qs
+                    </p>
                   </div>
+                </div>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--ink-muted)]">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink)]">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[var(--ink-muted)]">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--bg)] px-2 py-0.5 font-medium text-[var(--ink)]">
                       {form.organizer_logo_url && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
@@ -1109,26 +1242,20 @@ export function FormsManager({
                           className="h-3.5 w-3.5 rounded-full object-cover"
                         />
                       )}
-                      Organized by: {form.organized_by || "µLearn CHN"}
-                    </span>
-                    <span>
-                      {form.fields?.length ?? 0} question
-                      {(form.fields?.length ?? 0) === 1 ? "" : "s"}
+                      {form.organized_by || "µLearn CHN"}
                     </span>
                     {linkedEvent ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <CalendarDays className="h-3 w-3 text-[var(--brand)]" />
-                        {linkedEvent}
-                        {registerLive && (
-                          <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-emerald-700">
-                            Live on main site
-                          </span>
-                        )}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2 py-0.5 font-semibold text-[var(--brand)]">
+                        <CalendarDays className="h-3 w-3" />
+                        <span className="max-w-[140px] truncate">{linkedEvent}</span>
+                        {registerLive && " · Live"}
                       </span>
                     ) : (
-                      <span>Not linked to an event</span>
+                      <span className="rounded-full bg-[var(--bg-soft)] px-2 py-0.5 font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Data Collection
+                      </span>
                     )}
-                  </div>
+                </div>
 
                   {form.description && (
                     <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-[var(--ink-muted)]">
@@ -1162,7 +1289,7 @@ export function FormsManager({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
                   <button
                     type="button"
                     onClick={() => startEdit(form)}
@@ -1221,10 +1348,10 @@ export function FormsManager({
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-              </div>
             </article>
           );
         })}
+        </div>
       </div>
 
       {/* Responses */}

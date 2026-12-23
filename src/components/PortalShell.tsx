@@ -40,7 +40,7 @@ export function PortalShell({
   const links = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
     { href: "/dashboard/events", label: "Events", icon: CalendarDays },
-    { href: "/dashboard/forms", label: "RSVP Forms", icon: FileSpreadsheet },
+    { href: "/dashboard/forms", label: "Forms", icon: FileSpreadsheet },
     ...(member.role === "admin"
       ? [{ href: "/dashboard/team", label: "Team", icon: Users }]
       : []),
@@ -231,7 +231,7 @@ export function PortalShell({
         <div className="mt-5">
           {isRail ? (
             <Link
-              href="/dashboard/events"
+              href="/dashboard/events?new=1"
               title="Create new event"
               aria-label="Create new event"
               className="mx-auto grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] text-white shadow-[3px_3px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0"
@@ -240,7 +240,7 @@ export function PortalShell({
             </Link>
           ) : (
             <Link
-              href="/dashboard/events"
+              href="/dashboard/events?new=1"
               className="group flex items-center justify-between rounded-2xl border-2 border-[var(--line-strong)] bg-[var(--pool)] p-3 text-white shadow-[4px_4px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0"
             >
               <div className="min-w-0">
@@ -380,7 +380,7 @@ export function PortalShell({
 
       {/* Main dashboard content */}
       <main
-        className={`mx-auto w-full max-w-[1440px] px-4 pb-16 pt-24 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 lg:pt-8 ${
+        className={`mx-auto min-w-0 w-full max-w-[1440px] px-4 pb-16 pt-24 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 lg:pt-8 ${
           collapsed ? "lg:pl-[114px] lg:pr-8" : "lg:pl-[300px] lg:pr-8"
         }`}
       >
@@ -388,7 +388,7 @@ export function PortalShell({
       </main>
 
       <footer
-        className={`mx-auto w-full max-w-[1440px] px-4 pb-8 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 ${
+        className={`mx-auto min-w-0 w-full max-w-[1440px] px-4 pb-8 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 ${
           collapsed ? "lg:pl-[114px] lg:pr-8" : "lg:pl-[300px] lg:pr-8"
         }`}
       >

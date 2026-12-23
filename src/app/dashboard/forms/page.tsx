@@ -57,13 +57,13 @@ export default async function FormsPage() {
   return (
     <PortalShell member={member}>
       <PageHeader
-        eyebrow="Registration studio"
+        eyebrow="Unified Forms Studio"
         title={
           <>
-            RSVP forms &amp; <span className="text-[var(--brand)]">subdomains</span>
+            All Forms &amp; <span className="text-[var(--brand)]">Data Collection</span>
           </>
         }
-        description="Design registration forms with custom subdomains, add banners, attach file upload questions, and export responses to CSV or a live Google Sheet whenever you need them."
+        description="View every event RSVP and standalone data collection form in one place, inspect responses, and create new data collection forms. Event-specific RSVP forms are created from each event’s dashboard."
         action={
           <div className="inline-flex items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] px-4 py-2.5 shadow-[var(--shadow)]">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
