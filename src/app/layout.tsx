@@ -1,18 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Unbounded, Onest } from "next/font/google";
 import "./globals.css";
-
-const display = Unbounded({
-  subsets: ["latin"],
-  variable: "--font-display",
-  weight: ["500", "600", "700"],
-});
-
-const sans = Onest({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  weight: ["400", "500", "600", "700"],
-});
 
 export const metadata: Metadata = {
   title: "µLearn CHN Portal | Admin & Documentation",
@@ -24,7 +11,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2e85fe",
+  viewportFit: "cover",
+  themeColor: "#1B5FD0",
   width: "device-width",
   initialScale: 1,
 };
@@ -50,11 +38,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${display.variable} ${sans.variable}`}
-      suppressHydrationWarning
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

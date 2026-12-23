@@ -4,13 +4,16 @@ import { useState } from "react";
 import {
   AlignLeft,
   ArrowDown,
+  ArrowLeftRight,
   ArrowUp,
   CalendarDays,
   Check,
   CheckSquare,
   ChevronDown,
   CircleDot,
+  Clock,
   Copy,
+  DollarSign,
   Download,
   ExternalLink,
   Eye,
@@ -18,14 +21,20 @@ import {
   FileText,
   Hash,
   Link2,
+  ListChecks,
   Mail,
   Paperclip,
   Pencil,
+  Percent,
   Phone,
   Plus,
+  ScanBarcode,
+  Search,
+  Star,
   Trash2,
   Type,
   Upload,
+  User,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -50,26 +59,49 @@ type FieldTypeMeta = {
 };
 
 const FIELD_TYPES: FieldTypeMeta[] = [
-  { type: "text", label: "Short text", hint: "Name, college, one-line answer", icon: Type },
-  { type: "textarea", label: "Long answer", hint: "Paragraph or explanation", icon: AlignLeft },
-  { type: "email", label: "Email", hint: "Validated email address", icon: Mail },
-  { type: "tel", label: "Phone", hint: "Contact number", icon: Phone },
-  { type: "number", label: "Number", hint: "Numeric value", icon: Hash },
+  { type: "record_link", label: "Link to another record", hint: "Reference ID or linked record", icon: ArrowLeftRight },
+  { type: "text", label: "Single line text", hint: "Name, college, one-line answer", icon: Type },
+  { type: "textarea", label: "Long text", hint: "Paragraph or explanation", icon: AlignLeft },
+  { type: "file", label: "Attachment", hint: "PDF, image, DOC, ZIP — any file", icon: Paperclip },
+  { type: "checkbox", label: "Checkbox", hint: "Single tick or check all that apply", icon: CheckSquare },
+  { type: "multiselect", label: "Multiple select", hint: "Pick multiple tags or choices", icon: ListChecks },
+  { type: "select", label: "Single select", hint: "Pick one from a dropdown list", icon: ChevronDown },
+  { type: "radio", label: "Radio choice", hint: "Visible single-choice options", icon: CircleDot },
+  { type: "user", label: "User", hint: "Member name, handle, or collaborator", icon: User },
   { type: "date", label: "Date", hint: "Calendar date picker", icon: CalendarDays },
-  { type: "select", label: "Dropdown", hint: "Pick one from a list", icon: ChevronDown },
-  { type: "radio", label: "Single choice", hint: "Visible radio options", icon: CircleDot },
-  { type: "checkbox", label: "Multiple choice", hint: "Tick every option that applies", icon: CheckSquare },
-  { type: "file", label: "File upload", hint: "PDF, image, DOC, ZIP — any file", icon: Upload },
-  { type: "url", label: "Link", hint: "Google Drive, Docs, portfolio", icon: Link2 },
+  { type: "tel", label: "Phone number", hint: "Contact number", icon: Phone },
+  { type: "email", label: "Email", hint: "Validated email address", icon: Mail },
+  { type: "url", label: "URL", hint: "Google Drive, Docs, portfolio", icon: Link2 },
+  { type: "number", label: "Number", hint: "Numeric value", icon: Hash },
+  { type: "currency", label: "Currency", hint: "Monetary amount", icon: DollarSign },
+  { type: "percent", label: "Percent", hint: "Percentage value (0–100%)", icon: Percent },
+  { type: "duration", label: "Duration", hint: "Time length (e.g. 1h 30m)", icon: Clock },
+  { type: "rating", label: "Rating", hint: "1 to 5 star rating", icon: Star },
+  { type: "barcode", label: "Barcode", hint: "Barcode, QR, or ID code", icon: ScanBarcode },
+];
+
+const OPTION_FIELD_TYPES: FormFieldType[] = ["select", "radio", "checkbox", "multiselect"];
+const TEXT_PLACEHOLDER_TYPES: FormFieldType[] = [
+  "record_link",
+  "text",
+  "textarea",
+  "user",
+  "email",
+  "tel",
+  "url",
+  "number",
+  "currency",
+  "percent",
+  "duration",
+  "barcode",
 ];
 
 function typeMeta(type: FormFieldType): FieldTypeMeta {
-  return FIELD_TYPES.find((item) => item.type === type) ?? FIELD_TYPES[0];
+  return FIELD_TYPES.find((item) => item.type === type) ?? FIELD_TYPES[1];
 }
 
 function newField(type: FormFieldType): FormField {
-  const meta = typeMeta(type);
-  const hasOptions = type === "select" || type === "radio" || type === "checkbox";
+  const hasOptions = OPTION_FIELD_TYPES.includes(type);
   return {
     id: `field_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     label: "",
@@ -182,6 +214,7 @@ export function FormsManager({
   const [bannerUrl, setBannerUrl] = useState("");
   const [maxResponses, setMaxResponses] = useState("");
   const [fields, setFields] = useState<FormField[]>([]);
+  const [fieldSearch, setFieldSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackTone, setFeedbackTone] = useState<"ok" | "error">("ok");
@@ -600,10 +633,7 @@ export function FormsManager({
               {fields.map((field, index) => {
                 const meta = typeMeta(field.type);
                 const Icon = meta.icon;
-                const hasOptions =
-                  field.type === "select" ||
-                  field.type === "radio" ||
-                  field.type === "checkbox";
+                const hasOptions = OPTION_FIELD_TYPES.includes(field.type);
                 return (
                   <div
                     key={field.id}
@@ -671,8 +701,8 @@ export function FormsManager({
                           onChange={(e) =>
                             updateField(index, {
                               type: e.target.value as FormFieldType,
-                              options: ["select", "radio", "checkbox"].includes(
-                                e.target.value
+                              options: OPTION_FIELD_TYPES.includes(
+                                e.target.value as FormFieldType
                               )
                                 ? field.options ?? ["Option 1", "Option 2"]
                                 : undefined,
@@ -703,9 +733,7 @@ export function FormsManager({
                         />
                       </div>
 
-                      {["text", "textarea", "email", "tel", "number", "url"].includes(
-                        field.type
-                      ) ? (
+                      {TEXT_PLACEHOLDER_TYPES.includes(field.type) ? (
                         <div>
                           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
                             Placeholder
@@ -817,11 +845,41 @@ export function FormsManager({
 
             {/* Palette */}
             <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--bg-soft)]/60 p-3.5">
-              <p className="mb-2.5 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                Add a question
-              </p>
+              <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                  Add a question ({FIELD_TYPES.length} field types)
+                </p>
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]" />
+                  <input
+                    type="text"
+                    value={fieldSearch}
+                    onChange={(e) => setFieldSearch(e.target.value)}
+                    placeholder="Find a field type"
+                    className="w-full rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] py-1.5 pl-8 pr-7 text-[11px] text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+                  />
+                  {fieldSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setFieldSearch("")}
+                      aria-label="Clear field search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                {FIELD_TYPES.map((item) => {
+                {FIELD_TYPES.filter((item) => {
+                  const q = fieldSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    item.label.toLowerCase().includes(q) ||
+                    item.hint.toLowerCase().includes(q) ||
+                    item.type.toLowerCase().includes(q)
+                  );
+                }).map((item) => {
                   const Icon = item.icon;
                   return (
                     <button

@@ -2,36 +2,84 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-weight: 800 900;
+  font-display: swap;
+  src: url("/fonts/bigshouldersdisplay.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/dmmono-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "DM Mono";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/dmmono-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrumentsans.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Titan One";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/titanone.woff2") format("woff2");
+}
+
 :root {
-  --bg: #f7f8fb;
-  --bg-elev: #ffffff;
-  --bg-soft: #f0f3f8;
-  --ink: #12131a;
-  --ink-muted: #5d6472;
-  --line: rgba(18, 19, 26, 0.1);
-  --line-strong: rgba(46, 133, 254, 0.28);
-  --brand: #2e85fe;
-  --brand-soft: rgba(46, 133, 254, 0.1);
-  --brand-ink: #1f5fcc;
-  --shadow: 0 10px 30px rgba(18, 19, 26, 0.06);
-  --shadow-lg: 0 24px 60px rgba(18, 19, 26, 0.1);
-  --nav-bg: rgba(247, 248, 251, 0.78);
+  --pool: #1B5FD0;
+  --deep: #0F3C93;
+  --navy: #0B2463;
+  --cream: #F7F1E3;
+  --coral: #FF5E4D;
+  --sun: #FFC83D;
+  --mint: #5ED6B4;
+  --font-display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --font-word: "Titan One", "Arial Rounded MT Bold", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, monospace;
+  --bg: #F7F1E3;
+  --bg-elev: #FFFDF7;
+  --bg-soft: #EFE6D2;
+  --ink: #0B2463;
+  --ink-muted: #3A4D7C;
+  --line: rgba(11, 36, 99, 0.16);
+  --line-strong: #0B2463;
+  --brand: #1B5FD0;
+  --brand-soft: rgba(27, 95, 208, 0.11);
+  --brand-ink: #ffffff;
+  --shadow: 5px 5px 0 #0B2463;
+  --shadow-lg: 7px 7px 0 #0B2463;
+  --nav-bg: rgba(255, 253, 247, 0.92);
+  --logo-ink: #1B5FD0;
 }
 
 [data-theme="dark"] {
-  --bg: #0b0d12;
-  --bg-elev: #12151c;
-  --bg-soft: #171b24;
-  --ink: #f3f5f9;
-  --ink-muted: #a7afbc;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(46, 133, 254, 0.35);
-  --brand: #4ea1ff;
-  --brand-soft: rgba(78, 161, 255, 0.12);
-  --brand-ink: #8cc5ff;
-  --shadow: 0 14px 40px rgba(0, 0, 0, 0.32);
-  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.45);
-  --nav-bg: rgba(11, 13, 18, 0.78);
+  --bg: #081536;
+  --bg-elev: #0D1F4D;
+  --bg-soft: #122962;
+  --ink: #F7F1E3;
+  --ink-muted: #B8C7E8;
+  --line: rgba(247, 241, 227, 0.18);
+  --line-strong: #FFC83D;
+  --brand: #5ED6B4;
+  --brand-soft: rgba(94, 214, 180, 0.14);
+  --brand-ink: #0B2463;
+  --shadow: 5px 5px 0 #040B1F;
+  --shadow-lg: 7px 7px 0 #040B1F;
+  --nav-bg: rgba(13, 31, 77, 0.9);
+  --logo-ink: #F7F1E3;
 }
 
 * {
@@ -40,6 +88,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -49,7 +98,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.25s ease, color 0.25s ease;
@@ -71,8 +120,33 @@ button {
 }
 
 ::selection {
-  background: rgba(46, 133, 254, 0.22);
-  color: var(--ink);
+  background: var(--sun);
+  color: var(--navy);
+}
+
+.font-word {
+  font-family: var(--font-word);
+  font-weight: 400;
+}
+
+.lido-rope {
+  height: 8px;
+  border-radius: 9999px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--coral, #ff5e4d) 0 16px,
+    var(--navy, #0b2463) 16px 18px,
+    var(--cream, #f7f1e3) 18px 34px,
+    var(--navy, #0b2463) 34px 36px
+  );
+  box-shadow: 0 2px 0 rgba(11, 36, 99, 0.18);
+}
+
+.lido-tile-bg {
+  background-image:
+    linear-gradient(0deg, rgba(11, 36, 99, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(11, 36, 99, 0.055) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 /* Slim, theme-aware scrollbar */
@@ -97,36 +171,27 @@ button {
   background: transparent;
 }
 
-/* Reusable atmosphere: subtle blueprint grid + brand glow */
+/* Lido pool-tile atmosphere */
 .portal-atmosphere {
   position: relative;
   isolation: isolate;
-}
-
-.portal-atmosphere::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 30px 30px;
-  mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, black 15%, transparent 75%);
-  -webkit-mask-image: radial-gradient(ellipse 80% 55% at 50% 0%, black 15%, transparent 75%);
-  opacity: 0.7;
+  background-image:
+    linear-gradient(0deg, var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 64px 64px;
 }
 
 .portal-atmosphere::after {
   content: "";
   position: fixed;
-  top: -220px;
-  right: -160px;
+  top: -200px;
+  right: -140px;
   z-index: -1;
-  height: 520px;
-  width: 520px;
+  height: 480px;
+  width: 480px;
   pointer-events: none;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(46, 133, 254, 0.16) 0%, transparent 68%);
+  background: radial-gradient(circle, rgba(27, 95, 208, 0.12) 0%, transparent 68%);
   filter: blur(20px);
 }
 

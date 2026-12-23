@@ -29,17 +29,25 @@ export type PortalEvent = {
 };
 
 export type FormFieldType =
+  | "record_link"
   | "text"
   | "textarea"
-  | "email"
-  | "tel"
-  | "number"
-  | "date"
+  | "file"
+  | "checkbox"
+  | "multiselect"
   | "select"
   | "radio"
-  | "checkbox"
-  | "file"
-  | "url";
+  | "user"
+  | "date"
+  | "tel"
+  | "email"
+  | "url"
+  | "number"
+  | "currency"
+  | "percent"
+  | "duration"
+  | "rating"
+  | "barcode";
 
 export type FormField = {
   id: string;

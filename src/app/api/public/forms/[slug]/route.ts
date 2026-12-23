@@ -107,9 +107,9 @@ export async function POST(
       continue;
     }
 
-    if (field.type === "checkbox") {
+    if (field.type === "checkbox" || field.type === "multiselect") {
       const options = (field.options ?? []).filter(Boolean);
-      if (options.length === 0) {
+      if (field.type === "checkbox" && options.length === 0) {
         const checked =
           raw === true || raw === "true" || raw === "on" || raw === "Yes";
         if (field.required && !checked) {

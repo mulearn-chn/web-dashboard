@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
   Menu,
+  Plus,
   Users,
   X,
 } from "lucide-react";
@@ -18,6 +21,8 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { PortalMember } from "@/lib/types";
 import { MulearnLogo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
+
+const SIDEBAR_STORAGE_KEY = "portal-sidebar-collapsed";
 
 export function PortalShell({
   member,
@@ -28,11 +33,9 @@ export function PortalShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [scrolled, setScrolled] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [indicator, setIndicator] = useState({ left: 0, width: 0, opacity: 0 });
-  const navRef = useRef<HTMLDivElement>(null);
 
   const links = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -47,10 +50,35 @@ export function PortalShell({
     href === "/dashboard" ? pathname === href : pathname.startsWith(href);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    try {
+      const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === "true") setCollapsed(true);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleCollapsed();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -73,17 +101,6 @@ export function PortalShell({
     setOpen(false);
   }, [pathname]);
 
-  const moveIndicator = (el: HTMLElement | null) => {
-    const container = navRef.current;
-    if (!el || !container) {
-      setIndicator((prev) => ({ ...prev, opacity: 0 }));
-      return;
-    }
-    const c = container.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    setIndicator({ left: r.left - c.left, width: r.width, opacity: 1 });
-  };
-
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
@@ -102,278 +119,279 @@ export function PortalShell({
     .map((part) => part[0]?.toUpperCase())
     .join("");
 
-  return (
-    <div className="portal-atmosphere min-h-screen bg-[var(--bg)] text-[var(--ink)]">
-      <header className="fixed inset-x-0 top-0 z-50 px-3 sm:px-6">
-        <div
-          className={`mx-auto transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            scrolled ? "mt-3 max-w-[900px]" : "mt-4 max-w-[1280px] sm:mt-5"
-          }`}
+  const renderSidebarContent = (isRail: boolean, isMobileDrawer = false) => (
+    <div className="relative flex h-full flex-col overflow-hidden rounded-[26px] border-2 border-[var(--line-strong)] bg-[var(--nav-bg)] text-[var(--ink)] shadow-[var(--shadow)] backdrop-blur-xl">
+      {/* Brand header */}
+      <div
+        className={`flex items-center px-4 pb-3 pt-4 ${
+          isRail ? "justify-center" : "justify-between"
+        }`}
+      >
+        <Link
+          href="/dashboard"
+          aria-label="µLearn CHN Portal home"
+          className="group flex min-w-0 items-center gap-2"
         >
-          <div
-            className={`relative flex items-center justify-between gap-3 transition-[background-color,border-radius,box-shadow,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              scrolled
-                ? "rounded-full bg-[var(--nav-bg)] px-4 py-2 shadow-[var(--shadow)] backdrop-blur-xl"
-                : "rounded-2xl border border-[var(--line)] bg-[var(--nav-bg)] px-3 py-2.5 shadow-[var(--shadow)] backdrop-blur-xl sm:px-4"
-            }`}
+          <MulearnLogo
+            variant="color"
+            className="h-6 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+          {!isRail && (
+            <span className="flex items-center gap-2 overflow-hidden">
+              <span className="border-l-2 border-[var(--line)] pl-2 font-word text-[12px] tracking-wide text-[var(--ink)]">
+                CHN
+              </span>
+              <span className="rounded-full border border-[var(--line-strong)] bg-[var(--sun)] px-2 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-[#0B2463]">
+                Portal
+              </span>
+            </span>
+          )}
+        </Link>
+
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close menu"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] text-[var(--ink)] transition hover:bg-[var(--sun)] hover:text-[#0B2463]"
           >
-            {/* Brand */}
-            <Link
-              href="/dashboard"
-              aria-label="µLearn CHN Portal home"
-              className="group relative z-10 flex shrink-0 items-center gap-2.5"
-            >
-              <MulearnLogo
-                animated
-                delay={0.15}
-                variant="color"
-                className={`w-auto transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 ${
-                  scrolled ? "h-[22px]" : "h-7 sm:h-8"
-                }`}
-              />
-              <span
-                className={`hidden items-center gap-2.5 overflow-hidden transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:flex ${
-                  scrolled
-                    ? "max-w-0 opacity-0 -translate-x-2"
-                    : "max-w-[140px] opacity-100 translate-x-0"
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
+      </div>
+
+      {/* Lido lane rope divider */}
+      <div className="px-3 pb-2">
+        <div className="lido-rope" aria-hidden="true" />
+      </div>
+
+      {/* Desktop collapse / expand edge button */}
+      {!isMobileDrawer && (
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={isRail ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
+          title={isRail ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
+          className="absolute -right-0.5 top-[78px] z-20 grid h-8 w-5 place-items-center rounded-l-lg border-2 border-r-0 border-[var(--line-strong)] bg-[var(--sun)] text-[#0B2463] transition hover:w-6"
+        >
+          {isRail ? (
+            <ChevronRight className="h-3.5 w-3.5 stroke-[2.5]" />
+          ) : (
+            <ChevronLeft className="h-3.5 w-3.5 stroke-[2.5]" />
+          )}
+        </button>
+      )}
+
+      {/* Navigation */}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-3">
+        {!isRail && (
+          <p className="mb-2.5 flex items-center gap-2 px-2 font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--ink-muted)]">
+            <span className="h-2 w-2 rounded-full bg-[var(--coral)]" aria-hidden="true" />
+            Workspace
+          </p>
+        )}
+
+        <nav aria-label="Portal navigation" className="space-y-1.5">
+          {links.map((link) => {
+            const active = isActive(link.href);
+            const Icon = link.icon;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                title={isRail ? link.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`group relative flex h-11 items-center rounded-xl border-2 transition-all duration-150 ${
+                  isRail ? "justify-center px-0" : "gap-3 px-3"
+                } ${
+                  active
+                    ? "border-[var(--line-strong)] bg-[var(--sun)] text-[#0B2463] shadow-[3px_3px_0_var(--line-strong)]"
+                    : "border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:bg-[var(--bg-soft)] hover:text-[var(--ink)]"
                 }`}
               >
-                <span className="h-6 w-px bg-[var(--line)]" aria-hidden="true" />
-                <span className="flex flex-col leading-none whitespace-nowrap">
-                  <span className="font-display text-[11px] font-semibold tracking-[0.28em] text-[var(--ink)]">
-                    CHN
+                <Icon className="h-[18px] w-[18px] shrink-0 stroke-[2]" />
+                {!isRail && (
+                  <span className="truncate text-[13px] font-semibold">
+                    {link.label}
                   </span>
-                  <span className="mt-1 text-[9px] uppercase tracking-[0.2em] text-[var(--ink-muted)]">
-                    Portal
-                  </span>
-                </span>
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Quick Create CTA */}
+        <div className="mt-5">
+          {isRail ? (
+            <Link
+              href="/dashboard/events"
+              title="Create new event"
+              aria-label="Create new event"
+              className="mx-auto grid h-11 w-11 place-items-center rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] text-white shadow-[3px_3px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0"
+            >
+              <Plus className="h-5 w-5 stroke-[2.5]" />
+            </Link>
+          ) : (
+            <Link
+              href="/dashboard/events"
+              className="group flex items-center justify-between rounded-2xl border-2 border-[var(--line-strong)] bg-[var(--pool)] p-3 text-white shadow-[4px_4px_0_var(--line-strong)] transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0"
+            >
+              <div className="min-w-0">
+                <p className="text-[13px] font-bold leading-tight">
+                  New event
+                </p>
+                <p className="mt-0.5 truncate font-mono text-[10px] text-white/85">
+                  Publish &amp; attach RSVP
+                </p>
+              </div>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border-2 border-[#0B2463] bg-[var(--mint)] text-[#0B2463] transition-transform group-hover:rotate-90">
+                <Plus className="h-4 w-4 stroke-[2.5]" />
               </span>
             </Link>
+          )}
+        </div>
+      </div>
 
-            {/* Desktop nav */}
-            <nav
-              className="hidden items-center justify-center lg:flex"
-              aria-label="Portal navigation"
-            >
-              <div
-                ref={navRef}
-                onMouseLeave={() =>
-                  setIndicator((prev) => ({ ...prev, opacity: 0 }))
-                }
-                className={`relative flex items-center gap-1 rounded-full transition-[border-color,background-color,padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  scrolled
-                    ? "border border-transparent bg-transparent px-1 py-1"
-                    : "border border-[var(--line)] bg-[var(--bg-elev)]/70 px-2 py-1.5"
-                }`}
-              >
-                <span
-                  className="pointer-events-none absolute bottom-1 top-1 rounded-full border border-[rgba(46,133,254,0.18)] bg-[var(--brand-soft)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  style={{
-                    left: indicator.left,
-                    width: indicator.width,
-                    opacity: indicator.opacity,
-                  }}
-                  aria-hidden="true"
-                />
-                {links.map((link) => {
-                  const active = isActive(link.href);
-                  return (
-                    <Link
-                      key={link.href}
-                      href={link.href}
-                      onMouseEnter={(e) => moveIndicator(e.currentTarget)}
-                      onFocus={(e) => moveIndicator(e.currentTarget)}
-                      aria-current={active ? "page" : undefined}
-                      className={`relative z-10 rounded-full font-medium transition-all duration-300 ${
-                        scrolled
-                          ? "px-3 py-1.5 text-[12px]"
-                          : "px-3.5 py-2 text-[13px]"
-                      } ${
-                        active
-                          ? "text-[var(--brand)]"
-                          : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                      }`}
-                    >
-                      {link.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            </nav>
-
-            {/* Desktop actions */}
-            <div className="hidden items-center gap-2 lg:flex">
-              <ThemeToggle />
-              <div className="hidden items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)]/70 py-1 pl-1 pr-3 xl:flex">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--brand)] text-[11px] font-semibold text-white">
-                  {initials || "µ"}
-                </span>
-                <span className="flex flex-col leading-tight">
-                  <span className="max-w-[130px] truncate text-[12px] font-semibold text-[var(--ink)]">
-                    {member.full_name}
-                  </span>
-                  <span className="text-[9px] font-medium uppercase tracking-[0.18em] text-[var(--brand)]">
-                    {member.role}
-                  </span>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                disabled={signingOut}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 text-[12px] font-semibold text-[var(--ink-muted)] transition-all duration-300 hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-60"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">
-                  {signingOut ? "Signing out..." : "Sign out"}
-                </span>
-              </button>
-            </div>
-
-            {/* Mobile actions */}
-            <div className="flex items-center gap-2 lg:hidden">
-              <ThemeToggle />
-              <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                aria-label={open ? "Close menu" : "Open menu"}
-                aria-expanded={open}
-                aria-controls="portal-mobile-nav"
-                className="relative z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--bg-elev)] text-[var(--ink)] transition-all duration-300 hover:border-[var(--line-strong)] hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
-              >
-                {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-              </button>
+      {/* Bottom Account & Controls Dock */}
+      <div className="border-t-2 border-[var(--line)] p-3">
+        {!isRail && (
+          <div className="mb-2.5 flex items-center gap-2.5 rounded-2xl border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] p-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-[#0B2463] bg-[var(--coral)] font-mono text-[11px] font-medium text-white">
+              {initials || "µ"}
+            </span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-[12px] font-bold text-[var(--ink)]">
+                {member.full_name}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--brand)]">
+                {member.role}
+              </p>
             </div>
           </div>
-        </div>
-      </header>
-
-      {/* Mobile overlay */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            id="portal-mobile-nav"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-40 lg:hidden"
-          >
-            <div
-              className="absolute inset-0 bg-[var(--bg)]/95 backdrop-blur-xl"
-              onClick={() => setOpen(false)}
-            />
-            <div className="relative flex h-full flex-col justify-between overflow-y-auto px-6 pb-10 pt-28 sm:px-8">
-              <div>
-                <p className="mb-8 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.28em] text-[var(--ink-muted)]">
-                  <span className="h-px w-8 bg-[var(--brand)]" aria-hidden="true" />
-                  Portal navigation
-                </p>
-                <nav className="flex flex-col" aria-label="Mobile portal navigation">
-                  {links.map((link, i) => {
-                    const active = isActive(link.href);
-                    const Icon = link.icon;
-                    return (
-                      <motion.div
-                        key={link.href}
-                        initial={{ opacity: 0, y: 16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 8 }}
-                        transition={{
-                          duration: 0.35,
-                          delay: 0.03 + i * 0.04,
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
-                      >
-                        <Link
-                          href={link.href}
-                          onClick={() => setOpen(false)}
-                          aria-current={active ? "page" : undefined}
-                          className="group flex items-center justify-between border-b border-[var(--line)] py-4"
-                        >
-                          <span className="flex items-baseline gap-4">
-                            <span className="font-display text-[11px] tracking-[0.18em] text-[var(--ink-muted)]">
-                              0{i + 1}
-                            </span>
-                            <span
-                              className={`font-display text-[26px] tracking-[-0.02em] transition-colors duration-300 sm:text-[32px] ${
-                                active
-                                  ? "text-[var(--brand)]"
-                                  : "text-[var(--ink)] group-hover:text-[var(--brand)]"
-                              }`}
-                            >
-                              {link.label}
-                            </span>
-                          </span>
-                          <Icon
-                            className={`h-5 w-5 transition-all duration-300 ${
-                              active
-                                ? "text-[var(--brand)]"
-                                : "text-[var(--ink-muted)] group-hover:text-[var(--brand)]"
-                            }`}
-                          />
-                        </Link>
-                      </motion.div>
-                    );
-                  })}
-                </nav>
-              </div>
-
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.35, delay: 0.24 }}
-                className="mt-10 space-y-6"
-              >
-                <div className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--brand)] text-sm font-semibold text-white">
-                    {initials || "µ"}
-                  </span>
-                  <span className="flex min-w-0 flex-col leading-tight">
-                    <span className="truncate text-sm font-semibold text-[var(--ink)]">
-                      {member.full_name}
-                    </span>
-                    <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--brand)]">
-                      {member.role} access
-                    </span>
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  disabled={signingOut}
-                  className="group inline-flex w-full items-center justify-between rounded-full border border-[var(--line)] bg-[var(--bg-elev)] px-6 py-4 text-[15px] font-semibold text-[var(--ink)] transition-all duration-300 hover:border-red-300 hover:text-red-600 disabled:opacity-60"
-                >
-                  <span>{signingOut ? "Signing out..." : "Sign out"}</span>
-                  <LogOut className="h-5 w-5" />
-                </button>
-
-                <div className="flex items-center justify-between text-[12px] tracking-[0.06em] text-[var(--ink-muted)]">
-                  <span>µLearn CHN Portal</span>
-                  <span className="text-[var(--brand)]">CHN</span>
-                </div>
-              </motion.div>
-            </div>
-          </motion.div>
         )}
-      </AnimatePresence>
 
-      <main className="mx-auto w-full max-w-[1280px] px-4 pb-16 pt-28 sm:px-6 sm:pt-32 lg:px-8">
-        {children}
-      </main>
+        <div
+          className={`flex rounded-2xl border-2 border-[var(--line)] bg-[var(--bg-soft)] p-1.5 ${
+            isRail
+              ? "flex-col items-center gap-1.5"
+              : "flex-row items-center justify-between gap-1.5"
+          }`}
+        >
+          <ThemeToggle className="!h-9 !w-9 !rounded-xl !border-2 !border-[var(--line-strong)]" />
 
-      <footer className="mx-auto w-full max-w-[1280px] px-4 pb-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-start justify-between gap-3 border-t border-[var(--line)] pt-5 text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center">
-          <p>
-            µLearn CHN &middot; College of Engineering Chengannur
-          </p>
           <a
             href="https://mulearn.org"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--brand)] transition-colors hover:text-[var(--brand-ink)]"
+            title="mulearn.org"
+            aria-label="Visit mulearn.org"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] text-[var(--ink)] transition hover:bg-[var(--mint)] hover:text-[#0B2463]"
+          >
+            <ArrowUpRight className="h-4 w-4" />
+          </a>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            title={signingOut ? "Signing out..." : "Sign out"}
+            aria-label="Sign out"
+            className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] text-[12px] font-semibold text-[var(--ink)] transition hover:bg-[var(--coral)] hover:text-white disabled:opacity-50 ${
+              isRail ? "w-9 px-0" : "flex-1 px-2.5"
+            }`}
+          >
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            {!isRail && <span>{signingOut ? "..." : "Sign out"}</span>}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="portal-atmosphere min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      {/* Desktop Lido sidebar */}
+      <aside
+        className={`fixed bottom-4 left-4 top-4 z-40 hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block ${
+          collapsed ? "w-[74px]" : "w-[260px]"
+        }`}
+      >
+        {renderSidebarContent(collapsed, false)}
+      </aside>
+
+      {/* Mobile top bar (matches mulearn-chn-next pill navbar) */}
+      <header className="site-nav pointer-events-none fixed inset-x-0 top-0 z-30 lg:hidden">
+        <div className="pointer-events-auto mx-auto flex items-center justify-between gap-2 rounded-full border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] py-1.5 pl-2 pr-2 shadow-[3px_4px_0_var(--line-strong)]">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-label="Open menu"
+              aria-expanded={open}
+              aria-controls="portal-mobile-drawer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-[var(--line-strong)] bg-[var(--sun)] text-[#0B2463] transition active:scale-95"
+            >
+              <Menu className="h-5 w-5 stroke-[2.2]" />
+            </button>
+
+            <Link href="/dashboard" className="flex items-center gap-2 pl-1">
+              <MulearnLogo variant="color" className="h-5 w-auto" />
+              <span className="border-l-2 border-[var(--line)] pl-2 font-word text-[11px] tracking-wide text-[var(--ink)]">
+                CHN
+              </span>
+            </Link>
+          </div>
+
+          <ThemeToggle className="!h-10 !w-10 !border-2 !border-[var(--line-strong)]" />
+        </div>
+      </header>
+
+      {/* Mobile drawer */}
+      <AnimatePresence>
+        {open && (
+          <div id="portal-mobile-drawer" className="fixed inset-0 z-50 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={() => setOpen(false)}
+              className="absolute inset-0 bg-[#0B2463]/45 backdrop-blur-sm"
+            />
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10 h-full w-[280px] max-w-[85vw] p-3"
+            >
+              {renderSidebarContent(false, true)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Main dashboard content */}
+      <main
+        className={`mx-auto w-full max-w-[1440px] px-4 pb-16 pt-24 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 lg:pt-8 ${
+          collapsed ? "lg:pl-[114px] lg:pr-8" : "lg:pl-[300px] lg:pr-8"
+        }`}
+      >
+        {children}
+      </main>
+
+      <footer
+        className={`mx-auto w-full max-w-[1440px] px-4 pb-8 transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-6 ${
+          collapsed ? "lg:pl-[114px] lg:pr-8" : "lg:pl-[300px] lg:pr-8"
+        }`}
+      >
+        <div className="flex flex-col items-start justify-between gap-3 border-t-2 border-[var(--line)] pt-5 font-mono text-[11px] text-[var(--ink-muted)] sm:flex-row sm:items-center">
+          <p>µLearn CHN &middot; College of Engineering Chengannur</p>
+          <a
+            href="https://mulearn.org"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 font-semibold text-[var(--brand)] transition-colors hover:underline"
           >
             mulearn.org
             <ArrowUpRight className="h-3.5 w-3.5" />

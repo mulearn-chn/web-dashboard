@@ -2,18 +2,25 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
+  Clock,
+  DollarSign,
   FileText,
   Instagram,
   Link2,
   Loader2,
   Lock,
   Paperclip,
+  Percent,
+  ScanBarcode,
   ShieldCheck,
+  Star,
   Upload,
+  User,
   X,
 } from "lucide-react";
 import {
@@ -226,7 +233,10 @@ export function PublicRsvpForm({
         continue;
       }
 
-      if (field.type === "checkbox" && (field.options?.length ?? 0) > 0) {
+      if (
+        (field.type === "checkbox" || field.type === "multiselect") &&
+        (field.options?.length ?? 0) > 0
+      ) {
         if (field.required && listValue(field.id).length === 0) {
           next[field.id] = "Choose at least one option.";
         }
@@ -614,7 +624,8 @@ export function PublicRsvpForm({
                     const hasOptions =
                       (field.type === "select" ||
                         field.type === "radio" ||
-                        field.type === "checkbox") &&
+                        field.type === "checkbox" ||
+                        field.type === "multiselect") &&
                       (field.options?.length ?? 0) > 0;
 
                     return (
@@ -699,7 +710,7 @@ export function PublicRsvpForm({
                                 );
                               })}
                             </div>
-                          ) : field.type === "checkbox" && hasOptions ? (
+                          ) : (field.type === "checkbox" || field.type === "multiselect") && hasOptions ? (
                             <div className="grid gap-2 sm:grid-cols-2">
                               {(field.options ?? []).map((option) => {
                                 const checked = listValue(field.id).includes(option);
@@ -723,6 +734,35 @@ export function PublicRsvpForm({
                                   </label>
                                 );
                               })}
+                            </div>
+                          ) : field.type === "rating" ? (
+                            <div className="flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5">
+                              {[1, 2, 3, 4, 5].map((score) => {
+                                const current = Number(textValue(field.id)) || 0;
+                                const active = score <= current;
+                                return (
+                                  <button
+                                    key={score}
+                                    type="button"
+                                    onClick={() => setText(field.id, String(score))}
+                                    aria-label={`Rate ${score} out of 5`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg transition-transform hover:scale-110"
+                                  >
+                                    <Star
+                                      className={`h-5 w-5 transition-colors ${
+                                        active
+                                          ? "fill-amber-400 text-amber-400"
+                                          : "text-[var(--ink-muted)]/40"
+                                      }`}
+                                    />
+                                  </button>
+                                );
+                              })}
+                              {textValue(field.id) && (
+                                <span className="ml-2 text-xs font-medium text-[var(--ink-muted)]">
+                                  {textValue(field.id)} / 5
+                                </span>
+                              )}
                             </div>
                           ) : field.type === "checkbox" ? (
                             <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-3 text-[12.5px] text-[var(--ink-muted)] transition-colors hover:border-[var(--line-strong)]">
@@ -842,6 +882,24 @@ export function PublicRsvpForm({
                               {field.type === "url" && (
                                 <Link2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
                               )}
+                              {field.type === "record_link" && (
+                                <ArrowLeftRight className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
+                              {field.type === "user" && (
+                                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
+                              {field.type === "currency" && (
+                                <DollarSign className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
+                              {field.type === "duration" && (
+                                <Clock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
+                              {field.type === "barcode" && (
+                                <ScanBarcode className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
+                              {field.type === "percent" && (
+                                <Percent className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+                              )}
                               <input
                                 id={`input-${field.id}`}
                                 type={
@@ -849,16 +907,46 @@ export function PublicRsvpForm({
                                     ? "url"
                                     : field.type === "date"
                                       ? "date"
-                                      : field.type
+                                      : field.type === "currency" ||
+                                          field.type === "percent" ||
+                                          field.type === "number"
+                                        ? "number"
+                                        : field.type === "email" || field.type === "tel"
+                                          ? field.type
+                                          : "text"
                                 }
+                                step={
+                                  field.type === "currency" || field.type === "percent"
+                                    ? "any"
+                                    : undefined
+                                }
+                                min={field.type === "percent" ? "0" : undefined}
+                                max={field.type === "percent" ? "100" : undefined}
                                 required={field.required}
                                 value={textValue(field.id)}
                                 onChange={(e) => setText(field.id, e.target.value)}
-                                placeholder={field.placeholder}
+                                placeholder={
+                                  field.placeholder ||
+                                  (field.type === "duration"
+                                    ? "e.g. 1h 30m"
+                                    : field.type === "barcode"
+                                      ? "Enter or scan code"
+                                      : field.type === "record_link"
+                                        ? "Record ID or reference"
+                                        : undefined)
+                                }
                                 aria-invalid={Boolean(error)}
                                 className={`w-full rounded-xl border bg-[var(--bg)] py-3 text-[13.5px] text-[var(--ink)] outline-none transition-all placeholder:text-[var(--ink-muted)]/70 focus:border-[var(--brand)] focus:ring-4 focus:ring-[rgba(46,133,254,0.12)] ${
-                                  field.type === "url" ? "pl-10 pr-3.5" : "px-3.5"
-                                } ${error ? "border-red-400" : "border-[var(--line)]"}`}
+                                  ["url", "record_link", "user", "currency", "duration", "barcode"].includes(
+                                    field.type
+                                  )
+                                    ? "pl-10 pr-3.5"
+                                    : field.type === "percent"
+                                      ? "pl-3.5 pr-10"
+                                      : "px-3.5"
+                                } ${field.type === "barcode" ? "font-mono" : ""} ${
+                                  error ? "border-red-400" : "border-[var(--line)]"
+                                }`}
                               />
                             </div>
                           )}
