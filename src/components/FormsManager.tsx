@@ -225,6 +225,9 @@ export function FormsManager({
   const [accentColor, setAccentColor] = useState("");
   const [maxResponses, setMaxResponses] = useState("");
   const [fields, setFields] = useState<FormField[]>([]);
+  const [multiPage, setMultiPage] = useState(false);
+  const [activePage, setActivePage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [fieldSearch, setFieldSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -265,6 +268,9 @@ export function FormsManager({
     setAccentColor("");
     setMaxResponses("");
     setFields([]);
+    setMultiPage(false);
+    setActivePage(1);
+    setTotalPages(1);
   };
 
   const startEdit = (form: RsvpForm) => {
@@ -280,7 +286,12 @@ export function FormsManager({
     setOrganizerLogoUrl(form.organizer_logo_url ?? "");
     setAccentColor(form.accent_color ?? "");
     setMaxResponses(form.max_responses ? String(form.max_responses) : "");
-    setFields(form.fields ?? []);
+    const loadedFields = form.fields ?? [];
+    setFields(loadedFields);
+    const maxP = Math.max(1, ...loadedFields.map((f) => f.page ?? 1));
+    setMultiPage(maxP > 1);
+    setTotalPages(maxP);
+    setActivePage(1);
     setFeedback(null);
     document.getElementById("form-builder")?.scrollIntoView({
       behavior: "smooth",
@@ -289,7 +300,10 @@ export function FormsManager({
   };
 
   const addField = (type: FormFieldType) => {
-    setFields((prev) => [...prev, newField(type)]);
+    setFields((prev) => [
+      ...prev,
+      { ...newField(type), page: multiPage ? activePage : undefined },
+    ]);
   };
 
   const updateField = (index: number, patch: Partial<FormField>) => {
@@ -516,39 +530,27 @@ export function FormsManager({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 space-y-6">
       {/* Top Action & Filter Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {!defaultEventId && (
-            <div className="inline-flex rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] p-1">
-              {(
-                [
-                  { id: "all", label: `All (${forms.length})` },
-                  {
-                    id: "data_collection",
-                    label: `Data Collection (${forms.filter((f) => !f.event_id).length})`,
-                  },
-                  {
-                    id: "event",
-                    label: `Event RSVP (${forms.filter((f) => Boolean(f.event_id)).length})`,
-                  },
-                ] as const
-              ).map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setFormFilter(pill.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                    formFilter === pill.id
-                      ? "bg-[var(--brand)] text-white"
-                      : "text-[var(--ink-muted)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
+            <select
+              aria-label="Filter forms by type"
+              value={formFilter}
+              onChange={(e) =>
+                setFormFilter(e.target.value as "all" | "data_collection" | "event")
+              }
+              className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs font-semibold text-[var(--ink)] outline-none focus:border-[var(--brand)]"
+            >
+              <option value="all">All ({forms.length})</option>
+              <option value="data_collection">
+                Data Collection ({forms.filter((f) => !f.event_id).length})
+              </option>
+              <option value="event">
+                Event RSVP ({forms.filter((f) => Boolean(f.event_id)).length})
+              </option>
+            </select>
           )}
 
           <div className="relative w-full sm:w-52">
@@ -719,77 +721,79 @@ export function FormsManager({
               />
             </div>
 
-            {/* Organized By & Branding Customization */}
-            <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--bg-soft)]/50 p-4">
-              <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
-                Organized By &amp; Form Customization
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Organized By
-                  </label>
-                  <input
-                    type="text"
-                    value={organizedBy}
-                    onChange={(e) => setOrganizedBy(e.target.value)}
-                    placeholder="µLearn CHN"
-                    className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
-                  />
-                  <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
-                    Defaults to µLearn CHN. Add partner orgs like &ldquo;µLearn CHN × IEEE SB CEC&rdquo;.
-                  </p>
-                </div>
+            {/* Organized By & Branding Customization (Event RSVP forms only) */}
+            {(Boolean(defaultEventId) || (Boolean(editingId) && formPurpose === "event")) && (
+              <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--bg-soft)]/50 p-4">
+                <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--ink-muted)]">
+                  Organized By &amp; Form Customization
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Organized By
+                    </label>
+                    <input
+                      type="text"
+                      value={organizedBy}
+                      onChange={(e) => setOrganizedBy(e.target.value)}
+                      placeholder="µLearn CHN"
+                      className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+                    />
+                    <p className="mt-1 text-[11px] text-[var(--ink-muted)]">
+                      Defaults to µLearn CHN. Add partner orgs like &ldquo;µLearn CHN × IEEE SB CEC&rdquo;.
+                    </p>
+                  </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                    Form Accent Color
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {[
-                      { label: "Default", value: "" },
-                      { label: "Pool Blue", value: "#1B5FD0" },
-                      { label: "Coral", value: "#FF5E4D" },
-                      { label: "Violet", value: "#7C3AED" },
-                      { label: "Emerald", value: "#10B981" },
-                      { label: "Amber", value: "#D97706" },
-                    ].map((swatch) => {
-                      const active = accentColor === swatch.value;
-                      return (
-                        <button
-                          key={swatch.label}
-                          type="button"
-                          onClick={() => setAccentColor(swatch.value)}
-                          title={swatch.label}
-                          className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
-                            active
-                              ? "border-[var(--ink)] bg-[var(--bg-elev)] text-[var(--ink)] shadow-sm"
-                              : "border-[var(--line)] bg-[var(--bg-elev)]/70 text-[var(--ink-muted)] hover:border-[var(--line-strong)]"
-                          }`}
-                        >
-                          {swatch.value && (
-                            <span
-                              className="h-3 w-3 rounded-full"
-                              style={{ backgroundColor: swatch.value }}
-                            />
-                          )}
-                          <span>{swatch.label}</span>
-                        </button>
-                      );
-                    })}
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                      Form Accent Color
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {[
+                        { label: "Default", value: "" },
+                        { label: "Pool Blue", value: "#1B5FD0" },
+                        { label: "Coral", value: "#FF5E4D" },
+                        { label: "Violet", value: "#7C3AED" },
+                        { label: "Emerald", value: "#10B981" },
+                        { label: "Amber", value: "#D97706" },
+                      ].map((swatch) => {
+                        const active = accentColor === swatch.value;
+                        return (
+                          <button
+                            key={swatch.label}
+                            type="button"
+                            onClick={() => setAccentColor(swatch.value)}
+                            title={swatch.label}
+                            className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition ${
+                              active
+                                ? "border-[var(--ink)] bg-[var(--bg-elev)] text-[var(--ink)] shadow-sm"
+                                : "border-[var(--line)] bg-[var(--bg-elev)]/70 text-[var(--ink-muted)] hover:border-[var(--line-strong)]"
+                            }`}
+                          >
+                            {swatch.value && (
+                              <span
+                                className="h-3 w-3 rounded-full"
+                                style={{ backgroundColor: swatch.value }}
+                              />
+                            )}
+                            <span>{swatch.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-4">
-                <ImageUploadInput
-                  label="Collaborator Organization Logo (optional — shown alongside µLearn CHN)"
-                  folder="mulearn-chn/organizers"
-                  value={organizerLogoUrl}
-                  onChange={setOrganizerLogoUrl}
-                />
+                <div className="mt-4">
+                  <ImageUploadInput
+                    label="Collaborator Organization Logo (optional — shown alongside µLearn CHN)"
+                    folder="mulearn-chn/organizers"
+                    value={organizerLogoUrl}
+                    onChange={setOrganizerLogoUrl}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="mt-4">
               <ImageUploadInput
@@ -814,10 +818,72 @@ export function FormsManager({
                     : `${fields.length} question${fields.length === 1 ? "" : "s"}`}
                 </h3>
               </div>
-              <span className="rounded-full border border-[var(--line)] bg-[var(--bg)] px-3 py-1 text-[10px] font-medium text-[var(--ink-muted)]">
-                Name, email and every field are fully manual
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={multiPage}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setMultiPage(on);
+                      if (!on) {
+                        setActivePage(1);
+                        setTotalPages(1);
+                        setFields((prev) =>
+                          prev.map((f) => ({ ...f, page: undefined }))
+                        );
+                      } else if (totalPages < 2) {
+                        setTotalPages(2);
+                      }
+                    }}
+                    className="h-3.5 w-3.5 accent-[var(--brand)]"
+                  />
+                  Split into multiple pages
+                </label>
+                <span className="rounded-full border border-[var(--line)] bg-[var(--bg)] px-3 py-1 text-[10px] font-medium text-[var(--ink-muted)]">
+                  Name, email and every field are fully manual
+                </span>
+              </div>
             </div>
+
+            {/* Multi-page tabs (only when enabled) */}
+            {multiPage && (
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
+                  const count = fields.filter((f) => (f.page ?? 1) === pageNum).length;
+                  const active = activePage === pageNum;
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setActivePage(pageNum)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
+                          : "border-[var(--line)] bg-[var(--bg)] text-[var(--ink-muted)] hover:border-[var(--line-strong)]"
+                      }`}
+                    >
+                      <span>Page {pageNum}</span>
+                      <span className="rounded-full bg-[var(--bg-elev)] px-1.5 py-0.5 text-[10px]">
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = totalPages + 1;
+                    setTotalPages(next);
+                    setActivePage(next);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[var(--line-strong)] px-3 py-1.5 text-xs font-semibold text-[var(--brand)] transition hover:bg-[var(--brand-soft)]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Page
+                </button>
+              </div>
+            )}
 
             {fields.length === 0 && (
               <div className="rounded-2xl border border-dashed border-[var(--line-strong)] bg-[var(--bg)] px-6 py-8 text-center">
@@ -836,6 +902,7 @@ export function FormsManager({
 
             <div className="space-y-3">
               {fields.map((field, index) => {
+                if (multiPage && (field.page ?? 1) !== activePage) return null;
                 const meta = typeMeta(field.type);
                 const Icon = meta.icon;
                 const hasOptions = OPTION_FIELD_TYPES.includes(field.type);
@@ -854,6 +921,24 @@ export function FormsManager({
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
+                        {multiPage && totalPages > 1 && (
+                          <select
+                            aria-label="Question page"
+                            value={field.page ?? 1}
+                            onChange={(e) =>
+                              updateField(index, { page: Number(e.target.value) })
+                            }
+                            className="mr-1 rounded-lg border border-[var(--line)] bg-[var(--bg-elev)] px-2 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                          >
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map(
+                              (p) => (
+                                <option key={p} value={p}>
+                                  Page {p}
+                                </option>
+                              )
+                            )}
+                          </select>
+                        )}
                         <button
                           type="button"
                           onClick={() => moveField(index, -1)}
@@ -1175,7 +1260,7 @@ export function FormsManager({
           </div>
         )}
 
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
         {filteredForms.map((form, idx) => {
           const subdomainUrl = buildSubdomainUrl(form.subdomain_slug);
           const sheetsOrigin =
@@ -1195,13 +1280,13 @@ export function FormsManager({
           return (
             <article
               key={form.id}
-              className={`flex flex-col justify-between rounded-2xl border bg-[var(--bg-elev)] p-4 shadow-[var(--shadow)] transition-all duration-200 hover:border-[var(--line-strong)] ${
+              className={`flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-[var(--bg-elev)] p-4 shadow-[var(--shadow)] transition-all duration-200 hover:border-[var(--line-strong)] ${
                 editingId === form.id
                   ? "border-[var(--brand)] ring-2 ring-[rgba(46,133,254,0.14)]"
                   : "border-[var(--line)]"
               }`}
             >
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-start gap-3">
                   <span
                     className="grid h-11 w-11 shrink-0 place-items-center rounded-xl font-display text-lg font-bold text-white shadow-sm"
@@ -1263,18 +1348,18 @@ export function FormsManager({
                     </p>
                   )}
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 text-xs">
                     <button
                       type="button"
                       onClick={() => copyText(`sub-${form.id}`, subdomainUrl)}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--brand)]"
+                      className="inline-flex w-full min-w-0 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--brand)]"
                     >
                       {copiedKey === `sub-${form.id}` ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                       ) : (
-                        <Copy className="h-3.5 w-3.5 text-[var(--brand)]" />
+                        <Copy className="h-3.5 w-3.5 shrink-0 text-[var(--brand)]" />
                       )}
-                      <span className="truncate">{subdomainUrl}</span>
+                      <span className="min-w-0 flex-1 truncate text-left">{subdomainUrl}</span>
                     </button>
 
                     <a

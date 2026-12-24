@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
@@ -93,6 +94,22 @@ export function PublicRsvpForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submittedName, setSubmittedName] = useState("");
+  const [pageIndex, setPageIndex] = useState(0);
+
+  const pages = useMemo(() => {
+    const groups = new Map<number, FormField[]>();
+    for (const f of fields) {
+      const p = f.page && f.page > 0 ? f.page : 1;
+      if (!groups.has(p)) groups.set(p, []);
+      groups.get(p)!.push(f);
+    }
+    return Array.from(groups.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([, list]) => list);
+  }, [fields]);
+
+  const isMultiPage = pages.length > 1;
+  const currentFields = pages[pageIndex] ?? fields;
 
   const mainSiteUrl =
     process.env.NEXT_PUBLIC_MAIN_SITE_URL || "https://mulearn-chn-v2.vercel.app";
@@ -228,10 +245,10 @@ export function PublicRsvpForm({
     }));
   };
 
-  const validate = () => {
+  const validate = (targetFields: FormField[] = fields) => {
     const next: Record<string, string> = {};
 
-    for (const field of fields) {
+    for (const field of targetFields) {
       if (field.type === "file") {
         if (field.required && (files[field.id]?.length ?? 0) === 0) {
           next[field.id] = "Please attach the requested file.";
@@ -280,6 +297,13 @@ export function PublicRsvpForm({
       return false;
     }
     return true;
+  };
+
+  const handleNextPage = () => {
+    setFormError(null);
+    if (!validate(currentFields)) return;
+    setPageIndex((i) => Math.min(pages.length - 1, i + 1));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -519,8 +543,8 @@ export function PublicRsvpForm({
                   </div>
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className={`rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5 ${isMultiPage ? "" : "sm:col-span-2"}`}>
                     <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
                       Questions
                     </p>
@@ -528,14 +552,16 @@ export function PublicRsvpForm({
                       {String(questionCount).padStart(2, "0")}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
-                      Time
-                    </p>
-                    <p className="mt-1 font-display text-lg leading-none text-[var(--ink)]">
-                      ~{Math.max(1, Math.ceil(questionCount * 0.4))} min
-                    </p>
-                  </div>
+                  {isMultiPage && (
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2.5">
+                      <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                        Pages
+                      </p>
+                      <p className="mt-1 font-display text-lg leading-none text-[var(--ink)]">
+                        {String(pages.length).padStart(2, "0")}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -651,13 +677,39 @@ export function PublicRsvpForm({
                   </span>
                 </div>
 
+                {isMultiPage && (
+                  <div className="mt-5">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[var(--ink-muted)]">
+                      <span>
+                        Page {pageIndex + 1} of {pages.length}
+                      </span>
+                      <span>
+                        {Math.round(((pageIndex + 1) / pages.length) * 100)}%
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {pages.map((_, idx) => (
+                        <div
+                          key={idx}
+                          className={`h-1.5 flex-1 rounded-full transition-colors ${
+                            idx <= pageIndex
+                              ? "bg-[var(--brand)]"
+                              : "bg-[var(--line)]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <motion.div
+                  key={pageIndex}
                   variants={container}
                   initial="hidden"
                   animate="show"
                   className="mt-6 space-y-5"
                 >
-                  {fields.map((field) => {
+                  {currentFields.map((field) => {
                     const error = errors[field.id];
                     const fieldFiles = files[field.id] ?? [];
                     const isUploading = (uploads[field.id] ?? 0) > 0;
@@ -1008,25 +1060,77 @@ export function PublicRsvpForm({
                   </p>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={submitting || uploadingTotal > 0}
-                  className="group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--brand)] px-6 py-3.5 text-[13px] font-semibold text-white shadow-[0_14px_30px_rgba(46,133,254,0.24)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 disabled:translate-y-0 disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Submitting…
-                    </>
-                  ) : (
-                    <>
-                      {uploadingTotal > 0
-                        ? "Waiting for uploads…"
-                        : "Submit response"}
-                      <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-                    </>
-                  )}
-                </button>
+                {isMultiPage ? (
+                  <div className="mt-6 flex items-center justify-between gap-3">
+                    {pageIndex > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormError(null);
+                          setPageIndex((i) => Math.max(0, i - 1));
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--bg)] px-5 py-3 text-[13px] font-semibold text-[var(--ink)] transition hover:border-[var(--line-strong)]"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                        Previous
+                      </button>
+                    ) : (
+                      <div />
+                    )}
+
+                    {pageIndex < pages.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={handleNextPage}
+                        className="group inline-flex items-center gap-2 rounded-full bg-[var(--brand)] px-6 py-3 text-[13px] font-semibold text-white shadow-[0_14px_30px_rgba(46,133,254,0.24)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110"
+                      >
+                        Next
+                        <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="submit"
+                        disabled={submitting || uploadingTotal > 0}
+                        className="group inline-flex items-center justify-center gap-2 rounded-full bg-[var(--brand)] px-6 py-3 text-[13px] font-semibold text-white shadow-[0_14px_30px_rgba(46,133,254,0.24)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 disabled:translate-y-0 disabled:opacity-60"
+                      >
+                        {submitting ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Submitting…
+                          </>
+                        ) : (
+                          <>
+                            {uploadingTotal > 0
+                              ? "Waiting for uploads…"
+                              : "Submit response"}
+                            <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={submitting || uploadingTotal > 0}
+                    className="group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--brand)] px-6 py-3.5 text-[13px] font-semibold text-white shadow-[0_14px_30px_rgba(46,133,254,0.24)] transition-all duration-300 hover:-translate-y-0.5 hover:brightness-110 disabled:translate-y-0 disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Submitting…
+                      </>
+                    ) : (
+                      <>
+                        {uploadingTotal > 0
+                          ? "Waiting for uploads…"
+                          : "Submit response"}
+                        <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
+                      </>
+                    )}
+                  </button>
+                )}
 
                 <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[10.5px] text-[var(--ink-muted)]">
                   <Paperclip className="h-3 w-3" />

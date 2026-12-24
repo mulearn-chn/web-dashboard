@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -36,6 +36,13 @@ export function PortalShell({
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+
+  const { scrollYProgress } = useScroll();
+  const progress = useSpring(scrollYProgress, {
+    stiffness: 140,
+    damping: 28,
+    mass: 0.25,
+  });
 
   const links = [
     { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -317,6 +324,12 @@ export function PortalShell({
 
   return (
     <div className="portal-atmosphere min-h-screen bg-[var(--bg)] text-[var(--ink)]">
+      {/* Top scroll progress bar */}
+      <motion.div
+        style={{ scaleX: progress }}
+        className="fixed inset-x-0 top-0 z-[70] h-[3px] origin-left bg-[var(--brand)]"
+        aria-hidden="true"
+      />
       {/* Desktop Lido sidebar */}
       <aside
         className={`fixed bottom-4 left-4 top-4 z-40 hidden transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:block ${

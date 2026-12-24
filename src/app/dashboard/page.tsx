@@ -419,14 +419,14 @@ export default async function DashboardHomePage() {
       </section>
 
       {/* Stats */}
-      <div className="mt-6 grid gap-3 sm:mt-8 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:gap-4 lg:grid-cols-4">
         {cards.map((card, index) => {
           const Icon = card.icon;
           return (
             <Link
               key={card.label}
               href={card.href}
-              className={`portal-rise portal-rise-delay-${index + 1} group relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 transition-all duration-300 hover:-translate-y-1 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow)]`}
+              className={`portal-rise portal-rise-delay-${index + 1} group relative overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 transition-all duration-300 hover:-translate-y-1 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow)] sm:p-5`}
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)] transition-transform duration-300 group-hover:scale-105">
@@ -818,47 +818,6 @@ export default async function DashboardHomePage() {
           </section>
         </div>
       </div>
-
-      {/* Pipeline strip */}
-      <section className="portal-rise mt-6 rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:mt-8 sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="max-w-md">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--brand)]">
-              How it flows
-            </p>
-            <h2 className="mt-2 font-display text-xl font-semibold tracking-[-0.02em] text-[var(--ink)]">
-              From upload to the public site.
-            </h2>
-          </div>
-          <div className="grid flex-1 gap-2.5 sm:grid-cols-3 lg:max-w-[720px]">
-            {[
-              { icon: ImageIcon, label: "Media", copy: "Poster is uploaded" },
-              { icon: Database, label: "Archive", copy: "Details are stored" },
-              { icon: Globe, label: "Public feed", copy: "Site updates" },
-            ].map((step, index) => {
-              const Icon = step.icon;
-              return (
-                <div
-                  key={step.label}
-                  className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-3"
-                >
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand)]">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <span>
-                    <span className="block text-[11px] font-semibold text-[var(--ink)]">
-                      {index + 1}. {step.label}
-                    </span>
-                    <span className="block text-[10px] text-[var(--ink-muted)]">
-                      {step.copy}
-                    </span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
     </PortalShell>
   );
 }

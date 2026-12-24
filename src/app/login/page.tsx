@@ -92,11 +92,11 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="portal-atmosphere relative flex min-h-[100svh] flex-col bg-[var(--bg)]">
+    <main className="portal-atmosphere relative flex min-h-[100svh] flex-col overflow-x-hidden bg-[var(--bg)]">
       {/* Top bar */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-5 py-5 sm:px-8">
-        <Link href="/login" className="flex items-center gap-2.5" aria-label="µLearn CHN Portal">
-          <MulearnLogo animated variant="color" className="h-7 w-auto sm:h-8" />
+      <div className="relative z-10 mx-auto flex w-full max-w-[1240px] items-center justify-between px-4 py-4 sm:px-8 sm:py-5">
+        <Link href="/login" className="flex min-w-0 items-center gap-2.5" aria-label="µLearn CHN Portal">
+          <MulearnLogo variant="color" className="h-6 w-auto shrink-0 sm:h-8" />
           <span className="hidden items-center gap-2.5 sm:flex">
             <span className="h-6 w-px bg-[var(--line)]" aria-hidden="true" />
             <span className="flex flex-col leading-none">
@@ -126,13 +126,13 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto grid w-full max-w-[1240px] flex-1 items-center gap-10 px-5 pb-12 pt-6 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-16 lg:pb-20 lg:pt-10">
-        {/* Brand panel */}
-        <section className="portal-rise max-w-[560px]">
+      <div className="relative z-10 mx-auto grid w-full max-w-[1240px] flex-1 items-start gap-8 px-4 pb-12 pt-4 sm:px-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-x-16 lg:gap-y-8 lg:pb-20 lg:pt-10">
+        {/* Hero intro (top on mobile, top-left on desktop) */}
+        <section className="portal-rise order-1 min-w-0 max-w-[560px] lg:col-start-1 lg:row-start-1 lg:self-end">
           <div className="mb-5 inline-flex items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--bg-elev)] px-3.5 py-2 shadow-[0_4px_16px_rgba(18,19,26,0.04)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand)]" aria-hidden="true" />
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--ink-muted)]">
-              µLearn CHN &middot; Team access
+              <span className="normal-case"><span className="font-[system-ui,sans-serif]">µ</span>Learn</span> CHN &middot; Team access
             </p>
           </div>
 
@@ -140,38 +140,40 @@ export default function LoginPage() {
             One calm control room for the chapter.
           </h1>
           <p className="mt-5 max-w-[470px] text-[15px] leading-[1.8] text-[var(--ink-muted)] sm:text-[16px]">
-            Manage events, posters, and RSVP forms for µLearn CHN at College of
+            Manage events, posters, and RSVP forms for{" "}
+            <span className="font-[system-ui,sans-serif]">µ</span>Learn CHN at College of
             Engineering Chengannur — all in one place, synced with the public
             chapter site.
           </p>
-
-          <div className="mt-8 space-y-3">
-            {FEATURES.map((feature) => {
-              const Icon = feature.icon;
-              return (
-                <div
-                  key={feature.title}
-                  className="group flex items-start gap-3.5 rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow)]"
-                >
-                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]">
-                    <Icon className="h-[18px] w-[18px]" />
-                  </span>
-                  <div>
-                    <p className="text-[13px] font-semibold text-[var(--ink)]">
-                      {feature.title}
-                    </p>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-muted)]">
-                      {feature.copy}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
         </section>
 
-        {/* Sign-in card */}
-        <section className="portal-rise portal-rise-delay-2 w-full lg:justify-self-end">
+        {/* Features list (bottom on mobile, bottom-left on desktop) */}
+        <section className="portal-rise order-3 min-w-0 max-w-[560px] space-y-3 lg:col-start-1 lg:row-start-2 lg:self-start">
+          {FEATURES.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <div
+                key={feature.title}
+                className="group flex items-start gap-3.5 rounded-2xl border border-[var(--line)] bg-[var(--bg-elev)] p-4 transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow)]"
+              >
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]">
+                  <Icon className="h-[18px] w-[18px]" />
+                </span>
+                <div>
+                  <p className="text-[13px] font-semibold text-[var(--ink)]">
+                    {feature.title}
+                  </p>
+                  <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ink-muted)]">
+                    {feature.copy}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        {/* Sign-in card (middle on mobile, right on desktop) */}
+        <section className="portal-rise portal-rise-delay-2 order-2 w-full min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center lg:justify-self-end">
           <div className="relative mx-auto w-full max-w-[460px] overflow-hidden rounded-[2rem] border border-[var(--line)] bg-[var(--bg-elev)] p-6 shadow-[var(--shadow-lg)] sm:p-8">
             <div
               className="absolute -top-px left-10 right-10 h-px bg-gradient-to-r from-transparent via-[var(--brand)] to-transparent opacity-80"

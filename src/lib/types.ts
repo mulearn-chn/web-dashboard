@@ -70,6 +70,7 @@ export type FormField = {
   options?: string[];
   multiple?: boolean;
   accept?: string;
+  page?: number;
 };
 
 export type UploadedFile = {
