@@ -10,9 +10,7 @@ const EMPTY_FORM = {
   title: "",
   tag: "Workshop",
   academic_year: "2025-26",
-  event_month: "Apr",
-  event_date_label: "06-07",
-  event_sort_date: new Date().toISOString().slice(0, 10),
+  event_sort_date: "",
   description: "",
   poster_url: "",
   is_featured: false,
@@ -124,8 +122,6 @@ export function EventsManager({
       title: ev.title,
       tag: ev.tag,
       academic_year: ev.academic_year,
-      event_month: ev.event_month,
-      event_date_label: ev.event_date_label,
       event_sort_date: ev.event_sort_date,
       description: ev.description,
       poster_url: ev.poster_url,
@@ -150,7 +146,12 @@ export function EventsManager({
       const res = await fetch(endpoint, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          // An unrelated edit should preserve historical date ranges and labels.
+          event_sort_date: events.find(ev => ev.id === editingId)?.event_sort_date === form.event_sort_date
+            ? undefined : form.event_sort_date,
+        }),
       });
       const data = (await res.json()) as { event?: PortalEvent; error?: string };
       if (!res.ok || !data.event) {
@@ -270,35 +271,7 @@ export function EventsManager({
 
           <div>
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Month Label
-            </label>
-            <input
-              type="text"
-              required
-              value={form.event_month}
-              onChange={(e) => setForm({ ...form, event_month: e.target.value })}
-              placeholder="Apr"
-              className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Date Label
-            </label>
-            <input
-              type="text"
-              required
-              value={form.event_date_label}
-              onChange={(e) => setForm({ ...form, event_date_label: e.target.value })}
-              placeholder="06-07"
-              className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Sort Date
+              Event date
             </label>
             <input
               type="date"

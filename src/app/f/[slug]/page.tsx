@@ -58,11 +58,19 @@ export default async function PublicFormPage({
 
   let isFull = false;
   if (form.max_responses) {
-    const { count } = await admin
+    const { count, error: countError } = await admin
       .from("rsvp_responses")
       .select("id", { count: "exact", head: true })
       .eq("form_id", form.id);
-    isFull = (count ?? 0) >= form.max_responses;
+    if (countError || count == null) {
+      return (
+        <main className="mx-auto max-w-xl px-6 py-24 text-center">
+          <p>We couldn&apos;t check availability. Please try again in a moment.</p>
+          <a className="mt-4 inline-block underline" href={`/f/${form.subdomain_slug}`}>Try again</a>
+        </main>
+      );
+    }
+    isFull = count >= form.max_responses;
   }
 
   let eventTitle: string | null = null;

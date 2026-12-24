@@ -1,3 +1,4 @@
+import { eventDate } from "@/lib/event-date";
 import { NextResponse } from "next/server";
 import { getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -55,15 +56,15 @@ export async function POST(request: Request) {
     status?: "draft" | "published" | "archived";
   };
 
+  const date = eventDate(body.event_sort_date);
   if (
     !body.title?.trim() ||
     !body.description?.trim() ||
     !body.poster_url?.trim() ||
-    !body.event_month?.trim() ||
-    !body.event_date_label?.trim()
+    !date
   ) {
     return NextResponse.json(
-      { error: "Title, month, date, description, and a poster are required." },
+      { error: "Title, a valid date, description, and a poster are required." },
       { status: 400 }
     );
   }
@@ -79,9 +80,7 @@ export async function POST(request: Request) {
       slug,
       tag: body.tag?.trim() || "Workshop",
       academic_year: body.academic_year?.trim() || "2025-26",
-      event_month: body.event_month.trim(),
-      event_date_label: body.event_date_label.trim(),
-      event_sort_date: body.event_sort_date || new Date().toISOString().slice(0, 10),
+      ...date,
       description: body.description.trim(),
       poster_url: body.poster_url.trim(),
       is_featured: Boolean(body.is_featured),

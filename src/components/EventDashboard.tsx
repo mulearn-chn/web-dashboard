@@ -147,8 +147,7 @@ export function EventDashboard({
     title: initialEvent.title,
     tag: initialEvent.tag,
     academic_year: initialEvent.academic_year,
-    event_month: initialEvent.event_month,
-    event_date_label: initialEvent.event_date_label,
+    event_sort_date: initialEvent.event_sort_date,
     description: initialEvent.description,
     poster_url: initialEvent.poster_url,
     is_featured: initialEvent.is_featured,
@@ -293,7 +292,11 @@ export function EventDashboard({
       const res = await fetch(`/api/events/${event.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(detailsForm),
+        body: JSON.stringify({
+          ...detailsForm,
+          event_sort_date: detailsForm.event_sort_date === event.event_sort_date
+            ? undefined : detailsForm.event_sort_date,
+        }),
       });
       const data = (await res.json()) as { event?: PortalEvent; error?: string };
       if (!res.ok || !data.event) throw new Error(data.error || "Save failed.");
@@ -825,30 +828,13 @@ export function EventDashboard({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Month
+                  Event date
                 </label>
                 <input
-                  type="text"
-                  value={detailsForm.event_month}
-                  onChange={(e) =>
-                    setDetailsForm({ ...detailsForm, event_month: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm outline-none focus:border-[var(--brand)]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  Date Label
-                </label>
-                <input
-                  type="text"
-                  value={detailsForm.event_date_label}
-                  onChange={(e) =>
-                    setDetailsForm({
-                      ...detailsForm,
-                      event_date_label: e.target.value,
-                    })
-                  }
+                  type="date"
+                  required
+                  value={detailsForm.event_sort_date}
+                  onChange={(e) => setDetailsForm({ ...detailsForm, event_sort_date: e.target.value })}
                   className="w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2 text-sm outline-none focus:border-[var(--brand)]"
                 />
               </div>

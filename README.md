@@ -18,7 +18,7 @@ Separate Next.js repository for the **Admin** and **Documentation** teams of **Â
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
    - `NEXT_PUBLIC_ROOT_DOMAIN` (e.g. `forms.mulearnchn.org` in production, `localhost:3001` locally)
-3. Run `supabase/schema.sql` in your Supabase SQL Editor.
+3. For a fresh database, run `supabase/schema.sql` and then the registration migration described below.
 4. Create your first Admin user in **Supabase â†’ Authentication â†’ Users**, then insert them into `portal_members`:
    ```sql
    insert into public.portal_members (email, full_name, role)
@@ -38,3 +38,65 @@ Separate Next.js repository for the **Admin** and **Documentation** teams of **Â
    - `*.yourdomain.com` (or `*.forms.yourdomain.com`)
 4. Point the wildcard DNS `CNAME` (`*` or `*.forms`) to `cname.vercel-dns.com`.
 5. Set `NEXT_PUBLIC_ROOT_DOMAIN=yourdomain.com` (or `forms.yourdomain.com`).
+
+## Registration reliability
+
+For an existing project, apply `supabase/migrations/20261224_registration_reliability.sql`
+once before deploying the updated API. Test on staging first. The transaction
+adds nullable response columns, partial unique indexes and an insert trigger.
+Existing records are left in place, including duplicates. Allow for a table
+lock during index creation. Verify the Supabase REST schema cache sees the
+new columns before switching traffic. The new API requires this migration.
+
+Schedule a quiet window. A five-second lock acquisition timeout bounds waits,
+but index builds can still block writes while they run. The migration assumes
+the Supabase roles in schema.sql. It leaves RLS policies intact and restricts
+its helper functions to the service role and owner. Avoid reapplying blanket
+routine grants after installation.
+
+If migration fails before commit, roll back the failed transaction and correct
+the cause before retrying. After commit, roll back the application first and
+retain the additive schema and trigger. The previous API can still insert
+responses but shows generic errors for database rejections. Do not drop the
+new columns during rollback. Disabling the trigger removes capacity and
+identity enforcement, so pause registration before any database repair.
+
+The trigger locks a single form row at PostgreSQL's default READ COMMITTED
+isolation. It checks availability, existing submissions and capacity in the
+same transaction. Registration is per event-linked form. Use a required
+Email field or a text field labelled muID (Greek mu and micro sign are also
+recognized). The first populated email and first recognized muID are matched
+independently after trimming and lowercasing. Keep field IDs stable so
+historical answers can be matched. If neither identifier is supplied, only
+request retries are deduplicated. Standalone surveys accept intentional
+repeat responses. Existing duplicates still count toward capacity.
+
+The public feed keeps its existing response shape and disables caching.
+If form lookup fails, events remain visible with registration disabled.
+Verify the embedded response count on staging before opening registrations.
+For date changes send event_sort_date in YYYY-MM-DD. The server derives
+the abbreviated month and DD/MM display label. Omit date fields on unrelated
+edits. Review legacy labels with supabase/audit_event_dates.sql before
+making manual corrections. Custom ranges may be intentional.
+
+### Local checks
+
+Use Node 24, a clean build without production settings and Microsoft Edge.
+The tests use a temporary PostgreSQL cluster and a local PostgREST substitute.
+Windows PowerShell example from the repository root:
+
+```powershell
+npm ci
+node --test tests/event-date.test.mjs
+npx tsc --noEmit
+npm run lint
+npm run build
+npm install --prefix build/check --ignore-scripts --no-save --no-package-lock @embedded-postgres/windows-x64@16.16.0-beta.19 pg@8 playwright-core@1.56.1
+$env:NODE_PATH=(Resolve-Path build/check/node_modules).Path
+$env:TEST_PG_BIN=(Resolve-Path build/check/node_modules/@embedded-postgres/windows-x64/native/bin).Path
+node tests/registration-flow.cjs
+```
+
+The browser suite includes tests/registration-db.cjs, which can also be run
+independently. On other platforms use a local PostgreSQL 16 bin directory
+with initdb and pg_ctl available. No hosted database URL is needed.
