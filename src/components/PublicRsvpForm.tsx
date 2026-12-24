@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -91,6 +91,9 @@ export function PublicRsvpForm({
   const [dragging, setDragging] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const sending = useRef(false);
+  const submissionId = useRef<string | null>(null);
+  const [retry, setRetry] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submittedName, setSubmittedName] = useState("");
@@ -201,13 +204,15 @@ export function PublicRsvpForm({
         const res = await fetch("/api/public/upload", {
           method: "POST",
           body: payload,
+          signal: AbortSignal.timeout(60000),
         });
         const data = (await res.json()) as {
           file?: UploadedFile;
           error?: string;
         };
         if (!res.ok || !data.file) {
-          throw new Error(data.error || "That file could not be uploaded.");
+          setErrors(prev => ({ ...prev, [field.id]: data.error || "Choose the file again to retry." }));
+          continue;
         }
 
         setFiles((prev) => ({
@@ -220,11 +225,11 @@ export function PublicRsvpForm({
           delete next[field.id];
           return next;
         });
-      } catch (err) {
+      } catch {
         setErrors((prev) => ({
           ...prev,
           [field.id]:
-            err instanceof Error ? err.message : "That file could not be uploaded.",
+            "Upload interrupted. Check your connection and choose the file again.",
         }));
       } finally {
         setUploads((prev) => {
@@ -308,6 +313,7 @@ export function PublicRsvpForm({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (sending.current || submitted) return;
     setFormError(null);
 
     if (!open) return;
@@ -319,6 +325,8 @@ export function PublicRsvpForm({
 
     if (!validate()) return;
 
+    sending.current = true;
+    setRetry(false);
     setSubmitting(true);
     try {
       const payloadAnswers: Record<string, unknown> = {};
@@ -331,7 +339,7 @@ export function PublicRsvpForm({
               field.multiple || list.length > 1 ? list : list[0];
           }
         } else if (
-          field.type === "checkbox" &&
+          (field.type === "checkbox" || field.type === "multiselect") &&
           (field.options?.length ?? 0) > 0
         ) {
           const list = listValue(field.id);
@@ -347,24 +355,31 @@ export function PublicRsvpForm({
       );
       const name = nameField ? textValue(nameField.id).trim() : "";
 
+      // Reuse this ID until a definitive rejection. A lost success response
+      // must not create another record, including on a standalone survey.
+      submissionId.current ??= crypto.randomUUID();
       const res = await fetch(`/api/public/forms/${encodeURIComponent(slug)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers: payloadAnswers }),
+        body: JSON.stringify({ answers: payloadAnswers, submissionId: submissionId.current }),
+        signal: AbortSignal.timeout(20000),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Could not submit your response.");
+        if (res.status >= 400 && res.status < 500) submissionId.current = null;
+        setRetry(res.status >= 500);
+        setFormError(data.error || "We could not confirm your response. Please try again.");
+        return;
       }
 
       setSubmittedName(name);
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Could not submit your response."
-      );
+    } catch {
+      setRetry(true);
+      setFormError("We couldn't confirm your response. Your answers are still here. Check your connection and try again.");
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
@@ -1055,7 +1070,7 @@ export function PublicRsvpForm({
                 </motion.div>
 
                 {formError && (
-                  <p className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11.5px] font-medium text-red-700">
+                  <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[11.5px] font-medium text-red-700">
                     {formError}
                   </p>
                 )}
@@ -1103,7 +1118,7 @@ export function PublicRsvpForm({
                           <>
                             {uploadingTotal > 0
                               ? "Waiting for uploads…"
-                              : "Submit response"}
+                              : retry ? "Try again" : "Submit response"}
                             <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
                           </>
                         )}
@@ -1125,7 +1140,7 @@ export function PublicRsvpForm({
                       <>
                         {uploadingTotal > 0
                           ? "Waiting for uploads…"
-                          : "Submit response"}
+                          : retry ? "Try again" : "Submit response"}
                         <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
                       </>
                     )}

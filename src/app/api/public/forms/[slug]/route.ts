@@ -46,41 +46,26 @@ export async function POST(
 
   const { data: form, error: formError } = await admin
     .from("rsvp_forms")
-    .select("id,title,fields,max_responses,is_open")
+    .select("id,fields,is_open")
     .eq("subdomain_slug", slug.toLowerCase())
     .maybeSingle();
 
-  if (formError || !form) {
-    return NextResponse.json({ error: "Form not found." }, { status: 404 });
+  if (formError) return NextResponse.json({ error: "Please try again shortly." }, { status: 503 });
+  if (!form) return NextResponse.json({ error: "Form not found." }, { status: 404 });
+
+  const body = await request.json().catch(() => null);
+  if (!body?.answers || typeof body.answers !== "object" || Array.isArray(body.answers) ||
+      (body.submissionId != null && (typeof body.submissionId !== "string" ||
+        !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(body.submissionId)))) {
+    return NextResponse.json({ error: "Invalid submission." }, { status: 400 });
   }
 
-  if (!form.is_open) {
-    return NextResponse.json(
-      { error: "Registrations are currently closed for this form." },
-      { status: 403 }
-    );
+  if (!form.is_open && !body.submissionId) {
+    return NextResponse.json({ error: "Registrations are closed for this form." }, { status: 403 });
   }
-
-  if (form.max_responses) {
-    const { count } = await admin
-      .from("rsvp_responses")
-      .select("id", { count: "exact", head: true })
-      .eq("form_id", form.id);
-
-    if ((count ?? 0) >= form.max_responses) {
-      return NextResponse.json(
-        { error: "This form has reached its maximum capacity." },
-        { status: 409 }
-      );
-    }
-  }
-
-  const body = (await request.json().catch(() => ({}))) as {
-    answers?: Record<string, unknown>;
-  };
 
   const fields = (form.fields as FormField[]) ?? [];
-  const rawAnswers = body.answers ?? {};
+  const rawAnswers: Record<string, unknown> = body.answers;
   const cleanAnswers: Record<string, FormAnswer> = {};
 
   for (const field of fields) {
@@ -122,10 +107,11 @@ export async function POST(
         continue;
       }
 
-      const selected = (Array.isArray(raw) ? raw : raw ? [raw] : [])
-        .map((item) => String(item))
-        .filter((item) => options.includes(item));
-
+      const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
+      if (values.some(value => typeof value !== "string" || !options.includes(value))) {
+        return NextResponse.json({ error: "Choose only the listed options." }, { status: 400 });
+      }
+      const selected = [...new Set<string>(values)];
       if (field.required && selected.length === 0) {
         return NextResponse.json(
           { error: `Please choose at least one option for “${field.label}”.` },
@@ -166,7 +152,7 @@ export async function POST(
     if (value) cleanAnswers[field.id] = value.slice(0, 5000);
   }
 
-  const emailField = fields.find((field) => field.type === "email");
+  const emailField = fields.find((field) => field.type === "email" && cleanAnswers[field.id]);
   const nameField =
     fields.find(
       (field) =>
@@ -179,13 +165,27 @@ export async function POST(
 
   const { error: insertError } = await admin.from("rsvp_responses").insert({
     form_id: form.id,
+    submission_id: body.submissionId ?? null,
     respondent_name: name,
     respondent_email: email,
     answers: cleanAnswers,
   });
 
-  if (insertError) {
-    return NextResponse.json({ error: insertError.message }, { status: 500 });
+  // The BEFORE INSERT trigger locks the form and rechecks availability.
+  // An exact retry of a committed request succeeds even after the last seat fills.
+  if (insertError && insertError.code !== "PR001") {
+    switch (insertError.code) {
+      case "PR002":
+        return NextResponse.json({ error: "This response was already sent with different answers." }, { status: 409 });
+      case "PR003":
+        return NextResponse.json({ error: "Registrations are closed for this form." }, { status: 403 });
+      case "PR004":
+        return NextResponse.json({ error: "Already registered. We have your registration for this event." }, { status: 409 });
+      case "PR005":
+        return NextResponse.json({ error: "This form has reached its maximum capacity." }, { status: 409 });
+      default:
+        return NextResponse.json({ error: "We could not save your answers. Please try again." }, { status: 503 });
+    }
   }
 
   return NextResponse.json(

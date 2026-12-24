@@ -1,3 +1,4 @@
+import { eventDate } from "@/lib/event-date";
 import { NextResponse } from "next/server";
 import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -20,9 +21,6 @@ export async function PATCH(
     "title",
     "tag",
     "academic_year",
-    "event_month",
-    "event_date_label",
-    "event_sort_date",
     "description",
     "poster_url",
     "is_featured",
@@ -30,6 +28,13 @@ export async function PATCH(
   ];
 
   const updates: Record<string, unknown> = {};
+  if ("event_sort_date" in body || "event_month" in body || "event_date_label" in body) {
+    const date = eventDate(body.event_sort_date);
+    if (!date) {
+      return NextResponse.json({ error: "Supply a valid event date to change the date labels." }, { status: 400 });
+    }
+    Object.assign(updates, date);
+  }
   for (const key of allowed) {
     if (key in body) updates[key] = body[key];
   }

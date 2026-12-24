@@ -355,7 +355,8 @@ export function FormsManager({
       if (
         (field.type === "select" ||
           field.type === "radio" ||
-          field.type === "checkbox") &&
+          field.type === "multiselect" ||
+          (field.type === "checkbox" && field.options?.some(option => option.trim()))) &&
         (field.options ?? []).filter((option) => option.trim()).length < 2
       ) {
         return `“${field.label}” needs at least two options.`;

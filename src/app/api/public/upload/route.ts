@@ -44,12 +44,15 @@ export async function POST(request: Request) {
     }
 
     if (form.max_responses) {
-      const { count } = await admin
+      const { count, error: countError } = await admin
         .from("rsvp_responses")
         .select("id", { count: "exact", head: true })
         .eq("form_id", form.id);
 
-      if ((count ?? 0) >= form.max_responses) {
+      if (countError || count == null) {
+        return NextResponse.json({ error: "Could not verify availability. Please retry." }, { status: 503 });
+      }
+      if (count >= form.max_responses) {
         return NextResponse.json(
           { error: "This form has reached its capacity." },
           { status: 409 }
@@ -81,8 +84,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ file: result }, { status: 201 });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "That file could not be uploaded.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    const message = error instanceof Error ? error.message : "";
+    if (/^(That file type|Files must be|That file looks empty)/.test(message)) {
+      return NextResponse.json({ error: message }, { status: 400 });
+    }
+    return NextResponse.json({ error: "Upload failed. Please choose the file again to retry." }, { status: 503 });
   }
 }

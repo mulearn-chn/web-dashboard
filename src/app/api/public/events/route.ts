@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isPortalConfigured } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
+const headers = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
+
 type PublicEventRow = {
   id: string;
   title: string;
@@ -23,13 +27,14 @@ type LinkedFormRow = {
   subdomain_slug: string;
   is_open: boolean;
   max_responses: number | null;
+  rsvp_responses: { count: number }[];
 };
 
 export async function GET() {
   if (!isPortalConfigured()) {
     return NextResponse.json(
       { events: [], configured: false },
-      { headers: { "Access-Control-Allow-Origin": "*" } }
+      { headers }
     );
   }
 
@@ -43,38 +48,25 @@ export async function GET() {
     .order("event_sort_date", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load events." }, { status: 503, headers });
   }
 
   const events = (data ?? []) as PublicEventRow[];
 
   // Attach the RSVP form linked to each event so the public site can show a
   // Register button that points at the real form.
-  const { data: forms } = await admin
+  const { data: forms, error: formsError } = await admin
     .from("rsvp_forms")
-    .select("id,event_id,subdomain_slug,is_open,max_responses")
+    .select("id,event_id,subdomain_slug,is_open,max_responses,rsvp_responses(count)")
     .not("event_id", "is", null);
 
-  const formRows = (forms ?? []) as LinkedFormRow[];
-  const formIds = formRows.map((form) => form.id);
-
-  const counts = new Map<string, number>();
-  if (formIds.length > 0) {
-    const { data: responses } = await admin
-      .from("rsvp_responses")
-      .select("form_id")
-      .in("form_id", formIds);
-
-    for (const row of responses ?? []) {
-      const id = row.form_id as string;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
-    }
-  }
-
+  // Keep the schedule and archive available during a registration lookup
+  // failure. No form should be advertised until availability is confirmed.
+  if (formsError) console.error("Registration availability unavailable", formsError.code);
+  const formRows = (formsError ? [] : forms ?? []) as LinkedFormRow[];
   const isFull = (form: LinkedFormRow) =>
-    Boolean(
-      form.max_responses && (counts.get(form.id) ?? 0) >= form.max_responses
-    );
+    form.max_responses !== null &&
+    (form.rsvp_responses?.[0]?.count ?? form.max_responses) >= form.max_responses;
 
   const formByEvent = new Map<string, LinkedFormRow>();
   for (const form of formRows) {
@@ -101,11 +93,6 @@ export async function GET() {
 
   return NextResponse.json(
     { events: enriched, configured: true },
-    {
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "s-maxage=60, stale-while-revalidate=300",
-      },
-    }
+    { headers }
   );
 }
