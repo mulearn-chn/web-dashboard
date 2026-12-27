@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { ensureAuthUser, getCurrentPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { PortalRole } from "@/lib/types";
 
@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     email?: string;
     full_name?: string;
     role?: PortalRole;
+    password?: string;
   };
 
   if (!body.email?.trim() || !body.full_name?.trim()) {
@@ -40,13 +41,34 @@ export async function POST(request: Request) {
     );
   }
 
+  if (body.password && body.password.trim().length > 0 && body.password.trim().length < 6) {
+    return NextResponse.json(
+      { error: "Password must be at least 6 characters." },
+      { status: 400 }
+    );
+  }
+
+  const email = body.email.trim().toLowerCase();
+  const fullName = body.full_name.trim();
   const role: PortalRole = body.role === "admin" ? "admin" : "documentation";
+
+  let authResult: { userId: string | null; generatedPassword: string | null };
+  try {
+    authResult = await ensureAuthUser(email, fullName, body.password);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Could not create user login." },
+      { status: 400 }
+    );
+  }
+
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("portal_members")
     .insert({
-      email: body.email.trim().toLowerCase(),
-      full_name: body.full_name.trim(),
+      user_id: authResult.userId,
+      email,
+      full_name: fullName,
       role,
     })
     .select("*")
@@ -55,7 +77,10 @@ export async function POST(request: Request) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-  return NextResponse.json({ member: data }, { status: 201 });
+  return NextResponse.json(
+    { member: data, password: authResult.generatedPassword },
+    { status: 201 }
+  );
 }
 
 export async function DELETE(request: Request) {

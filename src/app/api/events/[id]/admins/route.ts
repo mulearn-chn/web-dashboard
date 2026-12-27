@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
+import { canAccessEvent, ensureAuthUser, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET(
@@ -50,6 +50,7 @@ export async function POST(
     email?: string;
     full_name?: string;
     organization?: string;
+    password?: string;
   };
 
   const email = body.email?.trim().toLowerCase();
@@ -60,13 +61,31 @@ export async function POST(
     );
   }
 
+  if (body.password && body.password.trim().length > 0 && body.password.trim().length < 6) {
+    return NextResponse.json(
+      { error: "Password must be at least 6 characters." },
+      { status: 400 }
+    );
+  }
+
+  const fullName = body.full_name?.trim() ?? "";
+  let authResult: { userId: string | null; generatedPassword: string | null };
+  try {
+    authResult = await ensureAuthUser(email, fullName, body.password);
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Could not create user login." },
+      { status: 400 }
+    );
+  }
+
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("event_admins")
     .insert({
       event_id: id,
       email,
-      full_name: body.full_name?.trim() ?? "",
+      full_name: fullName,
       organization: body.organization?.trim() ?? "",
       invited_by: member.user_id,
     })
@@ -80,7 +99,10 @@ export async function POST(
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 
-  return NextResponse.json({ admin: data }, { status: 201 });
+  return NextResponse.json(
+    { admin: data, password: authResult.generatedPassword },
+    { status: 201 }
+  );
 }
 
 export async function DELETE(

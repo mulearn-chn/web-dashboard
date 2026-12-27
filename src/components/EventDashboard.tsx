@@ -161,6 +161,7 @@ export function EventDashboard({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteName, setInviteName] = useState("");
   const [inviteOrg, setInviteOrg] = useState("");
+  const [invitePassword, setInvitePassword] = useState("");
   const [inviting, setInviting] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<string | null>(null);
 
@@ -351,9 +352,14 @@ export function EventDashboard({
           email: inviteEmail.trim(),
           full_name: inviteName.trim(),
           organization: inviteOrg.trim(),
+          password: invitePassword.trim() || undefined,
         }),
       });
-      const data = (await res.json()) as { admin?: EventAdmin; error?: string };
+      const data = (await res.json()) as {
+        admin?: EventAdmin;
+        password?: string | null;
+        error?: string;
+      };
       if (!res.ok || !data.admin) {
         throw new Error(data.error || "Could not invite admin.");
       }
@@ -361,7 +367,12 @@ export function EventDashboard({
       setInviteEmail("");
       setInviteName("");
       setInviteOrg("");
-      setAdminFeedback("Collaborator admin invited.");
+      setInvitePassword("");
+      setAdminFeedback(
+        data.password
+          ? `Invited! Temporary password: ${data.password}`
+          : "Collaborator admin invited (using their existing account)."
+      );
     } catch (err) {
       setAdminFeedback(err instanceof Error ? err.message : "Invite failed.");
     } finally {
@@ -934,7 +945,7 @@ export function EventDashboard({
             {canManageAdmins && (
               <form
                 onSubmit={handleInviteAdmin}
-                className="mt-5 grid gap-2.5 border-t border-[var(--line)] pt-4 sm:grid-cols-3"
+                className="mt-5 grid gap-2.5 border-t border-[var(--line)] pt-4 sm:grid-cols-2 lg:grid-cols-4"
               >
                 <input
                   type="email"
@@ -951,12 +962,20 @@ export function EventDashboard({
                   placeholder="Full name"
                   className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
                 />
+                <input
+                  type="text"
+                  value={inviteOrg}
+                  onChange={(e) => setInviteOrg(e.target.value)}
+                  placeholder="Organization"
+                  className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
+                />
                 <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
-                    value={inviteOrg}
-                    onChange={(e) => setInviteOrg(e.target.value)}
-                    placeholder="Organization"
+                    minLength={6}
+                    value={invitePassword}
+                    onChange={(e) => setInvitePassword(e.target.value)}
+                    placeholder="Password (opt)"
                     className="min-w-0 w-full rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-2 text-xs outline-none focus:border-[var(--brand)]"
                   />
                   <button

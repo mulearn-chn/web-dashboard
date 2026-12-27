@@ -84,7 +84,11 @@ export function EventsManager({
           organization: inviteOrg.trim(),
         }),
       });
-      const data = (await res.json()) as { admin?: EventAdmin; error?: string };
+      const data = (await res.json()) as {
+        admin?: EventAdmin;
+        password?: string | null;
+        error?: string;
+      };
       if (!res.ok || !data.admin) {
         throw new Error(data.error || "Could not invite admin.");
       }
@@ -92,7 +96,11 @@ export function EventsManager({
       setInviteEmail("");
       setInviteName("");
       setInviteOrg("");
-      setAdminFeedback("Event admin invited. They can sign in with this email.");
+      setAdminFeedback(
+        data.password
+          ? `Invited! Temporary password: ${data.password}`
+          : "Event admin invited (using their existing account)."
+      );
     } catch (err) {
       setAdminFeedback(err instanceof Error ? err.message : "Invite failed.");
     } finally {

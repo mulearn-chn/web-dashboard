@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2, UserPlus } from "lucide-react";
+import { Check, Copy, Trash2, UserPlus } from "lucide-react";
 import type { PortalMember, PortalRole } from "@/lib/types";
 
 export function TeamManager({
@@ -14,27 +14,47 @@ export function TeamManager({
   const [members, setMembers] = useState<PortalMember[]>(initialMembers);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [role, setRole] = useState<PortalRole>("documentation");
   const [error, setError] = useState<string | null>(null);
+  const [createdCreds, setCreatedCreds] = useState<{
+    email: string;
+    password: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    setCreatedCreds(null);
     try {
       const res = await fetch("/api/team", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ full_name: fullName, email, role }),
+        body: JSON.stringify({
+          full_name: fullName,
+          email,
+          role,
+          password: password.trim() || undefined,
+        }),
       });
-      const data = (await res.json()) as { member?: PortalMember; error?: string };
+      const data = (await res.json()) as {
+        member?: PortalMember;
+        password?: string | null;
+        error?: string;
+      };
       if (!res.ok || !data.member) {
         throw new Error(data.error || "Could not add member.");
       }
       setMembers((prev) => [...prev, data.member!]);
+      if (data.password) {
+        setCreatedCreds({ email: data.member.email, password: data.password });
+      }
       setFullName("");
       setEmail("");
+      setPassword("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to add member.");
     } finally {
@@ -61,10 +81,10 @@ export function TeamManager({
           Authorize Portal Member
         </h2>
         <p className="mt-1 text-xs text-[var(--ink-muted)]">
-          Add the member&apos;s email here and create their login in Supabase Authentication so they can sign in with Admin or Documentation access.
+          Creates their portal login automatically. Set a password or leave blank to auto-generate a temporary password.
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-4">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <input
             type="text"
             required
@@ -79,6 +99,14 @@ export function TeamManager({
             placeholder="member@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
+          />
+          <input
+            type="text"
+            placeholder="Password (optional)"
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             className="rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-[var(--brand)]"
           />
           <select
@@ -98,6 +126,31 @@ export function TeamManager({
             <span>{saving ? "Adding..." : "Add Member"}</span>
           </button>
         </div>
+
+        {createdCreds && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
+            <span>
+              Login created for <b>{createdCreds.email}</b> · Password:{" "}
+              <code className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold">
+                {createdCreds.password}
+              </code>
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(
+                  `Email: ${createdCreds.email}\nPassword: ${createdCreds.password}`
+                );
+                setCopiedCreds(true);
+                setTimeout(() => setCopiedCreds(false), 1800);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-800"
+            >
+              {copiedCreds ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedCreds ? "Copied" : "Copy login"}
+            </button>
+          </div>
+        )}
 
         {error && <p className="mt-3 text-xs font-medium text-red-600">{error}</p>}
       </form>

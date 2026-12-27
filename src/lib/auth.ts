@@ -25,6 +25,44 @@ export function canAccessEvent(
 }
 
 /**
+ * Ensures a Supabase Auth user exists for the given email.
+ * If no password is supplied, generates a temporary password for new accounts.
+ * Returns { userId, generatedPassword } (generatedPassword is null if user already existed).
+ */
+export async function ensureAuthUser(
+  email: string,
+  fullName: string,
+  password?: string
+): Promise<{ userId: string | null; generatedPassword: string | null }> {
+  const admin = createSupabaseAdminClient();
+  const cleanPassword = password?.trim();
+  const initialPassword =
+    cleanPassword && cleanPassword.length >= 6
+      ? cleanPassword
+      : `Mulearn@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+
+  const { data, error } = await admin.auth.admin.createUser({
+    email: email.trim().toLowerCase(),
+    password: initialPassword,
+    email_confirm: true,
+    user_metadata: fullName ? { full_name: fullName } : undefined,
+  });
+
+  if (error) {
+    // If the user already has a Supabase Auth account, don't fail the invite
+    if (/already|exists|registered/i.test(error.message)) {
+      return { userId: null, generatedPassword: null };
+    }
+    throw new Error(error.message);
+  }
+
+  return {
+    userId: data.user?.id ?? null,
+    generatedPassword: initialPassword,
+  };
+}
+
+/**
  * Resolves the signed-in user's portal_members record (or event_admins invites)
  * and auto-links user_id on first login.
  */
