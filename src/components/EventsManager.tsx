@@ -5,6 +5,7 @@ import { useDashboardActions } from "./useDashboardActions";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, LayoutDashboard, Pencil, Plus, Star, Trash2, UserPlus, Users, X } from "lucide-react";
+import { EventGallery, useEventGallery } from "./EventGallery";
 import { ImageUploadInput } from "./ImageUploadInput";
 import type { EventAdmin, EventStatus, PortalEvent } from "@/lib/types";
 
@@ -27,6 +28,8 @@ export function EventsManager({
   canCreateOrInvite?: boolean;
 }) {
   const actions = useDashboardActions();
+  const [posterBusy, setPosterBusy] = useState(false);
+  const gallery = useEventGallery();
   const [events, setEvents] = useState<PortalEvent[]>(initialEvents);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -122,12 +125,15 @@ export function EventsManager({
     });
 
   const resetForm = () => {
+    gallery.reset();
     setEditingId(null);
     setShowForm(false);
     setForm(EMPTY_FORM);
   };
 
   const startEdit = (ev: PortalEvent) => {
+    if (saving || posterBusy) return;
+    gallery.reset(ev.gallery_urls);
     setEditingId(ev.id);
     setShowForm(true);
     setForm({
@@ -145,6 +151,7 @@ export function EventsManager({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || posterBusy) return;
     if (!form.poster_url) {
       setFeedback("Add an event poster first.");
       return;
@@ -153,6 +160,7 @@ export function EventsManager({
     setFeedback(null);
 
     try {
+      const gallery_urls = editingId ? await gallery.upload(editingId) : undefined;
       const endpoint = editingId ? `/api/events/${editingId}` : "/api/events";
       const method = editingId ? "PATCH" : "POST";
       const res = await fetch(endpoint, {
@@ -160,6 +168,7 @@ export function EventsManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
+          gallery_urls,
           // An unrelated edit should preserve historical date ranges and labels.
           event_sort_date: events.find(ev => ev.id === editingId)?.event_sort_date === form.event_sort_date
             ? undefined : form.event_sort_date,
@@ -225,12 +234,14 @@ export function EventsManager({
         onSubmit={handleSubmit}
         className="scroll-mt-32 rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:p-6"
       >
+        <fieldset disabled={saving} className="min-w-0">
         <div className="mb-5 flex items-center justify-between gap-4">
           <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
             {editingId ? "Edit Event" : "Add New Event"}
           </h2>
           <button
             type="button"
+            disabled={saving || posterBusy}
             onClick={resetForm}
             className="text-xs font-semibold text-[var(--brand)] hover:underline"
           >
@@ -311,13 +322,18 @@ export function EventsManager({
 
         <div className="mt-4">
           <ImageUploadInput
+            onBusyChange={setPosterBusy}
             label="Event poster"
             folder="mulearn-chn/events"
             value={form.poster_url}
-            onChange={(url) => setForm({ ...form, poster_url: url })}
+            onChange={(url) => setForm(prev => ({ ...prev, poster_url: url }))}
           />
         </div>
 
+        </fieldset>
+        {editingId ? <EventGallery gallery={gallery} disabled={saving} /> : (
+          <p className="mt-3 text-xs text-[var(--ink-muted)]">Add event photos in Details after creating the event.</p>
+        )}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--line)] pt-4">
           <div className="flex flex-wrap items-center gap-5">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--ink)]">
@@ -345,7 +361,7 @@ export function EventsManager({
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || posterBusy}
             className="inline-flex items-center gap-2 rounded-xl bg-[var(--brand)] px-5 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
           >
             <Plus className="h-4 w-4" />

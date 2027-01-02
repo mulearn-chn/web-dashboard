@@ -144,3 +144,34 @@ visible and every 60 seconds. Previously downloaded summaries cannot be recalled
 - After building, run `node tests/insights-db.cjs`, `node tests/dashboard-performance.cjs`
   and `node tests/registration-flow.cjs` using the existing isolated PostgreSQL
   and Playwright test setup.
+
+## Event photo galleries
+
+Apply `supabase/migrations/20270102_event_gallery.sql` before deploying this
+version. It adds an ordered `gallery_urls` array to each event with an empty
+default. Existing event permissions, registration data and posters are unchanged.
+Use the existing Cloudinary configuration. Verify a staging upload returns an
+HTTPS URL under the configured cloud's `mulearn-chn/gallery/<event-id>/`
+folder before enabling production use.
+
+After creating an event, open **Details → Event gallery** or edit the saved event.
+Select or drop up to 24 JPG, PNG, WebP or AVIF files (10 MB per source file).
+Use the arrows to change order and the trash icon to remove a photo.
+Saving processes photos one at a time, resizing to a maximum 2048 px edge
+before upload. Keep the page open to retry failed uploads without re-uploading
+successful files. The event update runs only after all photos upload.
+
+Cloudinary assets have public URLs, including for drafts. Upload only photos
+approved for publication. Removing a photo unlinks it from the event. It
+does not delete the original Cloudinary asset. Review abandoned uploads and
+handle takedowns separately in Cloudinary.
+
+For the chapter website, request `GET /api/public/events/<event-slug>/gallery`
+using the slug from the public events feed. Published and archived events return
+`{ "gallery_urls": [] }` with the saved URLs in display order. Hide the gallery
+when empty. A draft or missing event returns 404. On 503 keep the rest of the
+event page usable. The existing public schedule response remains unchanged.
+
+Local checks: run `node tests/gallery-db.cjs` with the isolated PostgreSQL
+fixture, then `node tests/dashboard-performance.cjs` against a production build
+with the loopback database and mocked Cloudinary transport.

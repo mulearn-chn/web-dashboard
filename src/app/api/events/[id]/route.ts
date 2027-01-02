@@ -1,3 +1,4 @@
+import { validGallery } from "@/lib/gallery";
 import { eventDate } from "@/lib/event-date";
 import { NextResponse } from "next/server";
 import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
@@ -28,6 +29,12 @@ export async function PATCH(
   ];
 
   const updates: Record<string, unknown> = {};
+  if ("gallery_urls" in body) {
+    if (!validGallery(body.gallery_urls, id, process.env.CLOUDINARY_CLOUD_NAME)) {
+      return NextResponse.json({ error: "Invalid or duplicate gallery photos." }, { status: 400 });
+    }
+    updates.gallery_urls = body.gallery_urls;
+  }
   if ("event_sort_date" in body || "event_month" in body || "event_date_label" in body) {
     const date = eventDate(body.event_sort_date);
     if (!date) {

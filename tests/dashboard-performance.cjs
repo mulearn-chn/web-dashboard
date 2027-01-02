@@ -24,6 +24,10 @@ async function check() {
       {key:"private", title:"Internal", label:"Restricted", buckets:{Special:35}},
     ],
   };
+  const event = { id: "event", title: "Test event", slug: "campus", status: "published",
+    tag: "Test", poster_url: "/original-poster.png", event_sort_date: "2027-01-15", description:"Fixture", gallery_urls:[] };
+  const imageUrl = n => "https://res.cloudinary.com/fixture/image/upload/v1/mulearn-chn/gallery/event/" + n + ".webp";
+  let uploads = 0;
   const calls = [];
   let measureFeed = false;
   let feedReads = 0;
@@ -48,8 +52,19 @@ async function check() {
     if (req.headers.prefer?.includes("count=exact")) res.setHeader("Content-Range", "0-0/1");
     if (req.method === "HEAD") return res.end();
     if (table === "portal_members") return send([member]);
+    if (table === "events" && url.searchParams.has("slug")) {
+      assert.equal(url.searchParams.get("slug"),"eq.campus");
+      assert.equal(url.searchParams.get("status"),"in.(published,archived)");
+      return send(event.status === "draft" ? [] : [event]);
+    }
     if (table === "events" && url.searchParams.has("id")) {
-      return send([{ id: "event", title: "Test event", slug: "campus", status: "published", tag: "Test" }]);
+      if (req.method === "PATCH") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        Object.assign(event,JSON.parse(body));
+        return send(event);
+      }
+      return send([event]);
     }
     if (table === "event_insights") {
       let body = "";
@@ -87,8 +102,18 @@ async function check() {
   process.env.NEXT_PUBLIC_SUPABASE_URL = await listen(rest);
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "fixture";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture";
+  process.env.CLOUDINARY_CLOUD_NAME = "fixture";
+  process.env.CLOUDINARY_API_KEY = "fixture";
+  process.env.CLOUDINARY_API_SECRET = "fixture";
   const localFetch = global.fetch;
-  global.fetch = (input, init) => {
+  global.fetch = async (input, init) => {
+    if (String(input.url || input) === "https://api.cloudinary.com/v1_1/fixture/image/upload") {
+      assert.equal(init.body.get("folder"),"mulearn-chn/gallery/event");
+      assert.equal(init.body.get("file").type,"image/webp");
+      uploads++;
+      return uploads === 2 ? Response.json({error:{message:"Retry"}},{status:503}) :
+        Response.json({secure_url:imageUrl(uploads),public_id:String(uploads)});
+    }
     if (new URL(input.url || input).hostname !== "127.0.0.1") throw new Error("External request blocked");
     return localFetch(input, { ...init, redirect: "error" });
   };
@@ -156,6 +181,57 @@ async function check() {
     await button("Forms").click();
     await button("Reopen form").waitFor();
     console.log("Form status stayed synchronized across event tabs");
+    await button("Details").click();
+    const galleryInput = page.getByLabel("Choose gallery photos");
+    const png = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 2560;
+      canvas.height = 320;
+      canvas.getContext("2d").fillRect(0, 0, 200, 200);
+      return canvas.toDataURL().split(",")[1];
+    }), "base64");
+    const photo = name => ({ name, mimeType: "image/png", buffer: png });
+    await galleryInput.setInputFiles([{name:"skip.txt",mimeType:"text/plain",buffer:png}]);
+    await page.getByText(/Skipped empty/).waitFor();
+    await galleryInput.setInputFiles([photo("a.png"), photo("b.png")]);
+    await button("Move photo 2 earlier").waitFor();
+    assert.equal(uploads,0);
+    await button("Save Details").click();
+    await page.getByText(/Photo 2 failed/).waitFor();
+    assert.deepEqual(event.gallery_urls,[]);
+    await button("Save Details").click();
+    await page.getByText("Event details saved.").waitFor();
+    assert.equal(uploads,3);
+    const first = imageUrl(1), second = imageUrl(3);
+    assert.deepEqual(event.gallery_urls,[first,second]);
+    await page.setViewportSize({width:390,height:844});
+    await button("Move photo 2 earlier").click();
+    await button("Save Details").click();
+    await page.getByText("Event details saved.").waitFor();
+    assert.deepEqual(event.gallery_urls,[second,first]);
+    const galleryApi = url + "/api/public/events/campus/gallery";
+    assert.deepEqual(await (await fetch(galleryApi)).json(),{gallery_urls:[second,first]});
+    await button("Remove photo 2").click();
+    await button("Save Details").click();
+    await page.getByText("Event details saved.").waitFor();
+    assert.equal(event.poster_url,"/original-poster.png");
+    assert.deepEqual(event.gallery_urls,[second]);
+    assert.equal(uploads,3);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    event.status = "draft";
+    assert.equal((await fetch(galleryApi)).status,404);
+    event.status = "archived";
+    assert.deepEqual(await (await fetch(galleryApi)).json(),{gallery_urls:[second]});
+    event.status = "published";
+    const patch = gallery_urls => page.request.patch(url + "/api/events/event",{data:{gallery_urls}});
+    assert.equal((await patch([first,first])).status(),400);
+    assert.equal((await patch(["https://example.invalid/test.jpg"])).status(),400);
+    member.role = "event_admin";
+    member.allowed_event_ids = ["other"];
+    assert.equal((await patch([])).status(),403);
+    member.role = "admin";
+    await page.setViewportSize({width:1440,height:900});
+    console.log("PASS gallery multi-upload, retry, ordering, removal, poster preservation, visibility and permissions");
     const api = url + "/api/public/events/campus/insights";
     assert.equal((await fetch(api)).status,404);
     await button("Insights").click();

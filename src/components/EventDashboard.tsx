@@ -27,6 +27,7 @@ import {
   Users,
 } from "lucide-react";
 import { FormsPanel } from "./FormsManager";
+import { EventGallery, useEventGallery } from "./EventGallery";
 import { ImageUploadInput } from "./ImageUploadInput";
 import {
   formatAnswer,
@@ -138,6 +139,8 @@ export function EventDashboard({
   canManageAdmins: boolean;
 }) {
   const actions = useDashboardActions();
+  const [posterBusy, setPosterBusy] = useState(false);
+  const gallery = useEventGallery(initialEvent.gallery_urls);
   const [event, setEvent] = useState<PortalEvent>(initialEvent);
   const [forms, setForms] = useState<RsvpForm[]>(initialForms);
   const [section, setSection] = useState<SectionId>("overview");
@@ -293,14 +296,17 @@ export function EventDashboard({
 
   const handleSaveDetails = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingDetails || posterBusy || pendingStatus) return;
     setSavingDetails(true);
     setDetailsMsg(null);
     try {
+      const gallery_urls = await gallery.upload(event.id);
       const res = await fetch(`/api/events/${event.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...detailsForm,
+          gallery_urls,
           event_sort_date: detailsForm.event_sort_date === event.event_sort_date
             ? undefined : detailsForm.event_sort_date,
         }),
@@ -308,6 +314,7 @@ export function EventDashboard({
       const data = (await res.json()) as { event?: PortalEvent; error?: string };
       if (!res.ok || !data.event) throw new Error(data.error || "Save failed.");
       setEvent(data.event);
+      gallery.reset(data.event.gallery_urls);
       setDetailsMsg("Event details saved.");
     } catch (err) {
       setDetailsMsg(err instanceof Error ? err.message : "Could not save.");
@@ -425,6 +432,7 @@ export function EventDashboard({
               <button
                 key={item.id}
                 type="button"
+                disabled={posterBusy || savingDetails}
                 onClick={() => setSection(item.id)}
                 className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition ${
                   active
@@ -803,6 +811,7 @@ export function EventDashboard({
             onSubmit={handleSaveDetails}
             className="rounded-2xl border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:p-6"
           >
+            <fieldset disabled={savingDetails} className="min-w-0">
             <h2 className="mb-4 font-display text-xl font-black uppercase text-[var(--ink)]">
               Event Details
             </h2>
@@ -864,22 +873,25 @@ export function EventDashboard({
 
             <div className="mt-4">
               <ImageUploadInput
+                onBusyChange={setPosterBusy}
                 label="Event Poster"
                 folder="mulearn-chn/events"
                 value={detailsForm.poster_url}
                 onChange={(url) =>
-                  setDetailsForm({ ...detailsForm, poster_url: url })
+                  setDetailsForm(prev => ({ ...prev, poster_url: url }))
                 }
               />
             </div>
 
+            </fieldset>
+            <EventGallery gallery={gallery} disabled={savingDetails} />
             <div className="mt-5 flex items-center justify-between gap-4 border-t border-[var(--line)] pt-4">
-              <span className="text-xs font-medium text-[var(--brand)]">
-                {detailsMsg || ""}
+              <span role="status" className="text-xs font-medium text-[var(--brand)]">
+                {gallery.dirty && detailsMsg === "Event details saved." ? "" : detailsMsg}
               </span>
               <button
                 type="submit"
-                disabled={savingDetails || pendingStatus !== null}
+                disabled={posterBusy || savingDetails || pendingStatus !== null}
                 className="rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] px-5 py-2 text-xs font-semibold text-white shadow-[3px_3px_0_var(--line-strong)] disabled:opacity-60"
               >
                 {savingDetails ? "Saving..." : "Save Details"}

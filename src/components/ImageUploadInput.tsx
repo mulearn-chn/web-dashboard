@@ -8,6 +8,7 @@ export function ImageUploadInput({
   folder,
   value,
   onChange,
+  onBusyChange,
   required = false,
   hint = "JPG, PNG, WebP or AVIF · up to 10 MB",
 }: {
@@ -15,6 +16,7 @@ export function ImageUploadInput({
   folder: string;
   value: string;
   onChange: (url: string) => void;
+  onBusyChange?: (busy: boolean) => void;
   required?: boolean;
   hint?: string;
 }) {
@@ -34,6 +36,7 @@ export function ImageUploadInput({
     }
 
     setUploading(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       const formData = new FormData();
@@ -50,6 +53,7 @@ export function ImageUploadInput({
       setError(err instanceof Error ? err.message : "That image could not be uploaded.");
     } finally {
       setUploading(false);
+      onBusyChange?.(false);
       if (inputRef.current) inputRef.current.value = "";
     }
   };
