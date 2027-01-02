@@ -183,6 +183,11 @@ button {
   filter: blur(20px);
 }
 
+button[aria-busy="true"], select[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
 @keyframes portal-rise {
   from {
     opacity: 0;

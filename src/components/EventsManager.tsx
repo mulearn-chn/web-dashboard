@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useDashboardActions } from "./useDashboardActions";
+
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, LayoutDashboard, Pencil, Plus, Star, Trash2, UserPlus, Users, X } from "lucide-react";
 import { ImageUploadInput } from "./ImageUploadInput";
@@ -24,6 +26,7 @@ export function EventsManager({
   initialEvents: PortalEvent[];
   canCreateOrInvite?: boolean;
 }) {
+  const actions = useDashboardActions();
   const [events, setEvents] = useState<PortalEvent[]>(initialEvents);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -49,23 +52,28 @@ export function EventsManager({
   const [inviting, setInviting] = useState(false);
   const [adminFeedback, setAdminFeedback] = useState<string | null>(null);
 
+  const adminRequest = useRef<AbortController | null>(null);
   const openAdmins = async (eventId: string) => {
+    adminRequest.current?.abort();
     if (adminsEventId === eventId) {
       setAdminsEventId(null);
       return;
     }
+    const controller = new AbortController();
+    adminRequest.current = controller;
+    setEventAdmins([]);
     setAdminsEventId(eventId);
     setAdminFeedback(null);
     setLoadingAdmins(true);
     try {
-      const res = await fetch(`/api/events/${eventId}/admins`);
+      const res = await fetch(`/api/events/${eventId}/admins`, { signal: controller.signal });
       const data = (await res.json()) as { admins?: EventAdmin[]; error?: string };
       if (!res.ok) throw new Error(data.error || "Could not load event admins.");
-      setEventAdmins(data.admins ?? []);
+      if (!controller.signal.aborted) setEventAdmins(data.admins ?? []);
     } catch (err) {
-      setAdminFeedback(err instanceof Error ? err.message : "Load failed.");
+      if (!controller.signal.aborted) setAdminFeedback(err instanceof Error ? err.message : "Load failed.");
     } finally {
-      setLoadingAdmins(false);
+      if (!controller.signal.aborted) setLoadingAdmins(false);
     }
   };
 
@@ -108,14 +116,10 @@ export function EventsManager({
     }
   };
 
-  const handleRemoveAdmin = async (eventId: string, adminId: string) => {
-    const res = await fetch(`/api/events/${eventId}/admins?adminId=${adminId}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+  const handleRemoveAdmin = (eventId: string, adminId: string) =>
+    actions.remove(adminId, "/api/events/" + eventId + "/admins?adminId=" + adminId, () => {
       setEventAdmins((prev) => prev.filter((a) => a.id !== adminId));
-    }
-  };
+    });
 
   const resetForm = () => {
     setEditingId(null);
@@ -183,16 +187,16 @@ export function EventsManager({
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm("Delete this event?")) return;
-    const res = await fetch(`/api/events/${id}`, { method: "DELETE" });
-    if (res.ok) {
+    actions.remove(id, "/api/events/" + id, () => {
       setEvents((prev) => prev.filter((e) => e.id !== id));
-    }
+    });
   };
 
   return (
     <div className="space-y-6">
+      {actions.notice}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-mono text-xs font-medium uppercase tracking-wider text-[var(--ink-muted)]">
           {events.length} event{events.length === 1 ? "" : "s"}
@@ -411,6 +415,7 @@ export function EventsManager({
                 </Link>
                 <button
                   type="button"
+                  disabled={inviting}
                   onClick={() => openAdmins(ev.id)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
                     adminsEventId === ev.id
@@ -432,6 +437,8 @@ export function EventsManager({
                 {canCreateOrInvite && (
                   <button
                     type="button"
+                    disabled={actions.pending.has(ev.id) || (saving && editingId === ev.id)}
+                    aria-busy={actions.pending.has(ev.id)}
                     onClick={() => handleDelete(ev.id)}
                     className="inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:border-red-300 hover:bg-red-50"
                   >
@@ -449,7 +456,8 @@ export function EventsManager({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setAdminsEventId(null)}
+                      disabled={inviting}
+                      onClick={() => { adminRequest.current?.abort(); setAdminsEventId(null); }}
                       aria-label="Close admins panel"
                       className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
                     >
@@ -488,6 +496,8 @@ export function EventsManager({
                           {canCreateOrInvite && (
                             <button
                               type="button"
+                              disabled={actions.pending.has(adm.id)}
+                              aria-busy={actions.pending.has(adm.id)}
                               onClick={() => handleRemoveAdmin(ev.id, adm.id)}
                               aria-label="Remove event admin"
                               className="shrink-0 text-red-500 hover:text-red-700"
@@ -531,7 +541,7 @@ export function EventsManager({
                       </div>
                       <button
                         type="submit"
-                        disabled={inviting}
+                        disabled={inviting || loadingAdmins}
                         className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
                       >
                         <UserPlus className="h-3 w-3" />

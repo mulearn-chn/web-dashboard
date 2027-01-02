@@ -1,5 +1,7 @@
 "use client";
 
+import { useDashboardActions } from "./useDashboardActions";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -22,7 +24,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { FormsManager } from "./FormsManager";
+import { FormsPanel } from "./FormsManager";
 import { ImageUploadInput } from "./ImageUploadInput";
 import {
   formatAnswer,
@@ -129,6 +131,7 @@ export function EventDashboard({
   rootDomain: string;
   canManageAdmins: boolean;
 }) {
+  const actions = useDashboardActions();
   const [event, setEvent] = useState<PortalEvent>(initialEvent);
   const [forms, setForms] = useState<RsvpForm[]>(initialForms);
   const [section, setSection] = useState<SectionId>("overview");
@@ -137,7 +140,7 @@ export function EventDashboard({
   );
   const [responsesByForm, setResponsesByForm] =
     useState<Record<string, RsvpResponse[]>>(initialResponses);
-  const [loadingResponses, setLoadingResponses] = useState(false);
+  const loadingResponses = actions.pending.has("responses");
   const [search, setSearch] = useState("");
   const [copiedShare, setCopiedShare] = useState(false);
   const [copiedSheets, setCopiedSheets] = useState(false);
@@ -153,6 +156,7 @@ export function EventDashboard({
     is_featured: initialEvent.is_featured,
     status: initialEvent.status,
   });
+  const [pendingStatus, setPendingStatus] = useState<EventStatus | null>(null);
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsMsg, setDetailsMsg] = useState<string | null>(null);
 
@@ -264,18 +268,14 @@ export function EventDashboard({
     setTimeout(() => setCopiedShare(false), 1800);
   };
 
-  const refreshResponses = async (formId: string) => {
-    setLoadingResponses(true);
-    try {
-      const res = await fetch(`/api/forms/${formId}`);
-      const data = (await res.json()) as { responses?: RsvpResponse[] };
-      if (res.ok && data.responses) {
-        setResponsesByForm((prev) => ({ ...prev, [formId]: data.responses! }));
-      }
-    } finally {
-      setLoadingResponses(false);
-    }
-  };
+  const refreshResponses = (formId: string) =>
+    actions.run("responses", async () => {
+      const res = await fetch("/api/forms/" + formId);
+      if (!res.ok) throw new Error();
+      const { responses } = await res.json();
+      if (!Array.isArray(responses)) throw new Error();
+      setResponsesByForm((prev) => ({ ...prev, [formId]: responses }));
+    }, "Could not refresh responses. Please try again.");
 
   const copySheetsFormula = async (form: RsvpForm) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -310,33 +310,24 @@ export function EventDashboard({
     }
   };
 
-  const handleStatusChange = async (status: EventStatus) => {
-    const res = await fetch(`/api/events/${event.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const data = (await res.json()) as { event?: PortalEvent };
-    if (res.ok && data.event) {
-      setEvent(data.event);
-      setDetailsForm((prev) => ({ ...prev, status: data.event!.status }));
-    }
-  };
-
-  const handleToggleFormOpen = async (form: RsvpForm) => {
-    const res = await fetch(`/api/forms/${form.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_open: !form.is_open }),
-    });
-    const data = (await res.json()) as { form?: RsvpForm };
-    if (res.ok && data.form) {
-      setForms((prev) =>
-        prev.map((f) =>
-          f.id === form.id ? { ...data.form!, response_count: f.response_count } : f
-        )
-      );
-    }
+  const handleStatusChange = (status: EventStatus) => {
+    actions.run(event.id, async () => {
+      setPendingStatus(status);
+      try {
+        const res = await fetch("/api/events/" + event.id, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (!res.ok) throw new Error();
+        const { event: updated } = await res.json();
+        if (updated?.status !== status) throw new Error();
+        setEvent(updated);
+        setDetailsForm((prev) => ({ ...prev, status }));
+      } finally {
+        setPendingStatus(null);
+      }
+    }, "Could not confirm event status. Refresh to check before retrying.");
   };
 
   const handleInviteAdmin = async (e: React.FormEvent) => {
@@ -380,15 +371,10 @@ export function EventDashboard({
     }
   };
 
-  const handleRemoveAdmin = async (adminId: string) => {
-    const res = await fetch(
-      `/api/events/${event.id}/admins?adminId=${adminId}`,
-      { method: "DELETE" }
-    );
-    if (res.ok) {
+  const handleRemoveAdmin = (adminId: string) =>
+    actions.remove(adminId, "/api/events/" + event.id + "/admins?adminId=" + adminId, () => {
       setAdmins((prev) => prev.filter((a) => a.id !== adminId));
-    }
-  };
+    });
 
   const navItems: { id: SectionId; label: string; icon: typeof LayoutGrid }[] = [
     { id: "overview", label: "Overview", icon: LayoutGrid },
@@ -408,6 +394,7 @@ export function EventDashboard({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5 lg:flex-row lg:items-start lg:gap-6">
+      {actions.notice}
       {/* Left Manage Event sub-sidebar */}
       <aside className="w-full min-w-0 shrink-0 rounded-2xl border-2 border-[var(--line-strong)] bg-[var(--bg-elev)] p-3 shadow-[var(--shadow)] lg:sticky lg:top-6 lg:w-56">
         <div className="mb-2.5 flex items-center justify-between border-b border-[var(--line)] px-2 pb-2">
@@ -708,6 +695,7 @@ export function EventDashboard({
                     </div>
                     <button
                       type="button"
+                      disabled={loadingResponses}
                       onClick={() => refreshResponses(activeForm.id)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:border-[var(--brand)]"
                     >
@@ -792,8 +780,8 @@ export function EventDashboard({
 
         {/* FORMS (Modify / Create Form) */}
         {section === "forms" && (
-          <FormsManager
-            initialForms={forms}
+          <FormsPanel
+            store={{ forms, setForms, actions }}
             events={[event]}
             rootDomain={rootDomain}
             defaultEventId={event.id}
@@ -882,7 +870,7 @@ export function EventDashboard({
               </span>
               <button
                 type="submit"
-                disabled={savingDetails}
+                disabled={savingDetails || pendingStatus !== null}
                 className="rounded-xl border-2 border-[var(--line-strong)] bg-[var(--pool)] px-5 py-2 text-xs font-semibold text-white shadow-[3px_3px_0_var(--line-strong)] disabled:opacity-60"
               >
                 {savingDetails ? "Saving..." : "Save Details"}
@@ -930,6 +918,8 @@ export function EventDashboard({
                     {canManageAdmins && (
                       <button
                         type="button"
+                        disabled={actions.pending.has(adm.id)}
+                        aria-busy={actions.pending.has(adm.id)}
                         onClick={() => handleRemoveAdmin(adm.id)}
                         aria-label="Remove event admin"
                         className="text-red-500 hover:text-red-700"
@@ -1013,7 +1003,10 @@ export function EventDashboard({
                 </p>
               </div>
               <select
-                value={event.status}
+                aria-label="Event status"
+                aria-busy={pendingStatus !== null}
+                disabled={savingDetails || pendingStatus !== null}
+                value={pendingStatus ?? event.status}
                 onChange={(e) => handleStatusChange(e.target.value as EventStatus)}
                 className="rounded-xl border border-[var(--line)] bg-[var(--bg-elev)] px-3 py-2 text-xs font-semibold text-[var(--ink)]"
               >
@@ -1038,14 +1031,16 @@ export function EventDashboard({
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleToggleFormOpen(form)}
+                  disabled={actions.pending.has(form.id)}
+                  aria-busy={actions.pending.has(form.id)}
+                  onClick={() => actions.toggleForm(form, setForms)}
                   className={`rounded-xl border-2 px-3.5 py-1.5 text-xs font-semibold transition ${
                     form.is_open
                       ? "border-emerald-600 bg-emerald-500/15 text-emerald-700"
                       : "border-[var(--line-strong)] bg-[var(--bg-elev)] text-[var(--ink)]"
                   }`}
                 >
-                  {form.is_open ? "Open (Click to Close)" : "Closed (Click to Open)"}
+                  {actions.pending.has(form.id) ? "Updating…" : form.is_open ? "Open (Click to Close)" : "Closed (Click to Open)"}
                 </button>
               </div>
             ))}

@@ -82,7 +82,9 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser();
+  // Only refresh expiring cookies here. Never authorize from session data.
+  // Protected pages and API handlers verify the user with getUser() in lib/auth.
+  await supabase.auth.getSession();
   return response;
 }
 

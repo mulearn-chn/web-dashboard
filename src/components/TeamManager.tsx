@@ -1,5 +1,7 @@
 "use client";
 
+import { useDashboardActions } from "./useDashboardActions";
+
 import { useState } from "react";
 import { Check, Copy, Trash2, UserPlus } from "lucide-react";
 import type { PortalMember, PortalRole } from "@/lib/types";
@@ -11,6 +13,7 @@ export function TeamManager({
   initialMembers: PortalMember[];
   currentId: string;
 }) {
+  const actions = useDashboardActions();
   const [members, setMembers] = useState<PortalMember[]>(initialMembers);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -62,17 +65,14 @@ export function TeamManager({
     }
   };
 
-  const handleRemove = async (id: string) => {
-    const res = await fetch(`/api/team?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+  const handleRemove = (id: string) =>
+    actions.remove(id, "/api/team?id=" + encodeURIComponent(id), () => {
       setMembers((prev) => prev.filter((m) => m.id !== id));
-    }
-  };
+    });
 
   return (
     <div className="space-y-6">
+      {actions.notice}
       <form
         onSubmit={handleAdd}
         className="rounded-3xl border border-[var(--line)] bg-[var(--bg-elev)] p-5 shadow-[var(--shadow)] sm:p-6"
@@ -183,6 +183,8 @@ export function TeamManager({
             {m.id !== currentId && (
               <button
                 type="button"
+                disabled={actions.pending.has(m.id)}
+                aria-busy={actions.pending.has(m.id)}
                 onClick={() => handleRemove(m.id)}
                 className="mt-3 inline-flex items-center gap-1 rounded-lg border border-[var(--line)] px-2.5 py-1.5 text-[11px] font-semibold text-red-600 transition-colors hover:border-red-300 hover:bg-red-50"
               >
@@ -226,6 +228,8 @@ export function TeamManager({
                   {m.id !== currentId && (
                     <button
                       type="button"
+                      disabled={actions.pending.has(m.id)}
+                      aria-busy={actions.pending.has(m.id)}
                       onClick={() => handleRemove(m.id)}
                       className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
                     >
