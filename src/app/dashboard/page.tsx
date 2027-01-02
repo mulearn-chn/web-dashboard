@@ -16,7 +16,8 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { requirePortalMember } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { isFullPortalMember, requirePortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/PortalShell";
 import {
@@ -25,7 +26,7 @@ import {
   type DailyPoint,
   type StatusRow,
 } from "@/components/DashboardInsights";
-import type { PortalEvent, RsvpForm } from "@/lib/types";
+import type { PortalEvent } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,7 @@ function buildDailySeries(rows: ResponseRow[], days = 14): DailyPoint[] {
 
 export default async function DashboardHomePage() {
   const member = await requirePortalMember();
+  if (!isFullPortalMember(member)) redirect("/dashboard/events");
   const admin = createSupabaseAdminClient();
 
   const since = new Date();
@@ -87,35 +89,30 @@ export default async function DashboardHomePage() {
   since.setDate(since.getDate() - 13);
 
   const [
-    eventsCountResult,
-    formsCountResult,
     responsesCountResult,
     teamCountResult,
     eventsListResult,
     formsListResult,
     responseDatesResult,
-    formIdRowsResult,
     recentResponsesResult,
   ] = await Promise.all([
-    admin.from("events").select("id", { count: "exact", head: true }),
-    admin.from("rsvp_forms").select("id", { count: "exact", head: true }),
     admin.from("rsvp_responses").select("id", { count: "exact", head: true }),
     admin.from("portal_members").select("id", { count: "exact", head: true }),
     admin
       .from("events")
       .select(
-        "id, title, status, tag, event_month, event_date_label, event_sort_date, poster_url, is_featured, created_at"
+        "id, title, status, tag, event_month, event_date_label, event_sort_date, poster_url, is_featured, created_at",
+        { count: "exact" }
       )
       .order("event_sort_date", { ascending: false }),
     admin
       .from("rsvp_forms")
-      .select("id, title, is_open, created_at, subdomain_slug, max_responses")
+      .select("id, title, is_open, rsvp_responses(count)", { count: "exact" })
       .order("created_at", { ascending: false }),
     admin
       .from("rsvp_responses")
       .select("form_id, submitted_at")
       .gte("submitted_at", since.toISOString()),
-    admin.from("rsvp_responses").select("form_id"),
     admin
       .from("rsvp_responses")
       .select("id, form_id, respondent_name, respondent_email, submitted_at")
@@ -123,29 +120,25 @@ export default async function DashboardHomePage() {
       .limit(6),
   ]);
 
-  const eventCount = eventsCountResult.count;
-  const formCount = formsCountResult.count;
+  const eventCount = eventsListResult.count;
+  const formCount = formsListResult.count;
   const responseCount = responsesCountResult.count;
   const teamCount = teamCountResult.count;
 
   const events = (eventsListResult.data as Partial<PortalEvent>[] | null) ?? [];
-  const forms = (formsListResult.data as Partial<RsvpForm>[] | null) ?? [];
+  const forms = formsListResult.data ?? [];
   const responseDates = (responseDatesResult.data as ResponseRow[] | null) ?? [];
-  const formIdRows = (formIdRowsResult.data as { form_id: string }[] | null) ?? [];
   const recentResponses =
     (recentResponsesResult.data as ResponseRow[] | null) ?? [];
 
   const recentEvents = events.slice(0, 4);
 
   const dbHealthy = ![
-    eventsCountResult,
-    formsCountResult,
     responsesCountResult,
     teamCountResult,
     eventsListResult,
     formsListResult,
     responseDatesResult,
-    formIdRowsResult,
     recentResponsesResult,
   ].some((result) => result.error);
 
@@ -169,15 +162,10 @@ export default async function DashboardHomePage() {
     { label: "Archived", count: statusCounts.archived ?? 0, tone: "muted" },
   ];
 
-  const formCounts = new Map<string, number>();
-  for (const row of formIdRows) {
-    formCounts.set(row.form_id, (formCounts.get(row.form_id) ?? 0) + 1);
-  }
-
   const topForms = forms
     .map((form) => ({
       ...form,
-      responses: formCounts.get(form.id ?? "") ?? 0,
+      responses: form.rsvp_responses?.[0]?.count ?? 0,
     }))
     .sort((a, b) => b.responses - a.responses)
     .slice(0, 4);
@@ -194,7 +182,7 @@ export default async function DashboardHomePage() {
 
   const closedForms = forms.filter((form) => !form.is_open).length;
   const emptyForms = forms.filter(
-    (form) => (formCounts.get(form.id ?? "") ?? 0) === 0
+    (form) => (form.rsvp_responses?.[0]?.count ?? 0) === 0
   ).length;
 
   const attentionItems = [

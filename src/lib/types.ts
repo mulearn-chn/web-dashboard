@@ -33,6 +33,7 @@ export type PortalEvent = {
   event_sort_date: string;
   description: string;
   poster_url: string;
+  gallery_urls?: string[];
   is_featured: boolean;
   status: EventStatus;
   created_at: string;

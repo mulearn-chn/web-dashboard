@@ -24,7 +24,7 @@ export async function GET(
     .order("created_at", { ascending: true });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load collaborators." }, { status: 500 });
   }
 
   return NextResponse.json({ admins: data ?? [] });
@@ -72,9 +72,9 @@ export async function POST(
   let authResult: { userId: string | null; generatedPassword: string | null };
   try {
     authResult = await ensureAuthUser(email, fullName, body.password);
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not create user login." },
+      { error: "Could not create the login. Check the email and password requirements." },
       { status: 400 }
     );
   }
@@ -93,9 +93,9 @@ export async function POST(
     .single();
 
   if (error) {
-    const msg = error.message.includes("duplicate")
+    const msg = error.code === "23505"
       ? `${email} is already an admin for this event.`
-      : error.message;
+      : "Could not add collaborator.";
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 
@@ -135,7 +135,7 @@ export async function DELETE(
     .eq("event_id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not remove collaborator." }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });

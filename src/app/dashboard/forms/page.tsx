@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/PortalShell";
 import { FormsManager } from "@/components/FormsManager";
 import { PageHeader } from "@/components/PageHeader";
-import type { PortalEvent, RsvpForm } from "@/lib/types";
+import type { RsvpForm } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +16,11 @@ export default async function FormsPage() {
 
   let formsQuery = admin
     .from("rsvp_forms")
-    .select("*")
+    .select("*, rsvp_responses(count)")
     .order("created_at", { ascending: false });
   let eventsQuery = admin
     .from("events")
-    .select("*")
+    .select("id, title, status, event_month, event_date_label")
     .order("event_sort_date", { ascending: false });
 
   if (!fullAccess) {
@@ -30,22 +30,24 @@ export default async function FormsPage() {
       allowed.length > 0 ? eventsQuery.in("id", allowed) : eventsQuery.limit(0);
   }
 
-  const [{ data: forms }, { data: events }, { data: counts }] = await Promise.all([
+  const [{ data: forms, error }, { data: events }] = await Promise.all([
     formsQuery,
     eventsQuery,
-    admin.from("rsvp_responses").select("form_id"),
   ]);
-
-  const countMap = new Map<string, number>();
-  for (const row of counts ?? []) {
-    const id = row.form_id as string;
-    countMap.set(id, (countMap.get(id) ?? 0) + 1);
+  if (error) {
+    return (
+      <PortalShell member={member}>
+        <p role="alert">Could not load forms and registration counts.{" "}
+          <a href="/dashboard/forms" className="underline">Try again</a>
+        </p>
+      </PortalShell>
+    );
   }
 
-  const enrichedForms: RsvpForm[] = ((forms as RsvpForm[]) ?? []).map((f) => ({
-    ...f,
-    response_count: countMap.get(f.id) ?? 0,
-  }));
+  const enrichedForms: RsvpForm[] = (forms ?? []).map(({ rsvp_responses, ...form }) => ({
+    ...form,
+    response_count: rsvp_responses?.[0]?.count ?? 0,
+  } as RsvpForm));
 
   const totalResponses = enrichedForms.reduce(
     (sum, form) => sum + (form.response_count ?? 0),
@@ -82,7 +84,7 @@ export default async function FormsPage() {
       />
       <FormsManager
         initialForms={enrichedForms}
-        events={(events as PortalEvent[]) ?? []}
+        events={events ?? []}
         rootDomain={rootDomain}
       />
     </PortalShell>

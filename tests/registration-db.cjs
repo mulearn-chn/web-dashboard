@@ -61,7 +61,7 @@ async function run(check) {
       await session.query(migration);
       for (const role of ["anon", "authenticated"]) {
         await session.query("set role " + role);
-        assert.equal((await session.query("select * from rsvp_responses")).rowCount,0);
+        await assert.rejects(session.query("select * from rsvp_responses"), {code:"42501"});
         await assert.rejects(session.query("select public.rsvp_muid('[]', '{}')"),{code:"42501"});
         await assert.rejects(session.query("insert into rsvp_responses(form_id,respondent_name,respondent_email) values ($1,'Test','')",[legacy]));
         await session.query("reset role");
@@ -98,7 +98,7 @@ async function run(check) {
     assert.equal(await insert(survey,"test@example.invalid","same"),"ok");
     assert.equal(await insert(survey,"test@example.invalid","same"),"ok");
     console.log("PASS historical duplicates, normalized email and muID, 12-way races, capacity, close/reopen, retry and standalone forms");
-    if (check) await check(db, event);
+    if (check) await check(db, event, owner);
   } finally {
     await Promise.all([owner.end(), db.end()]);
     exec("pg_ctl",["-D",data,"-m","fast","-w","stop"]);

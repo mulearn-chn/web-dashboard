@@ -17,7 +17,7 @@ export async function GET() {
   const admin = createSupabaseAdminClient();
   let query = admin
     .from("rsvp_forms")
-    .select("*")
+    .select("*, rsvp_responses(count)")
     .order("created_at", { ascending: false });
 
   if (!isFullPortalMember(member)) {
@@ -29,22 +29,12 @@ export async function GET() {
   const { data: forms, error } = await query;
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load forms." }, { status: 500 });
   }
 
-  const { data: counts } = await admin
-    .from("rsvp_responses")
-    .select("form_id");
-
-  const countMap = new Map<string, number>();
-  for (const row of counts ?? []) {
-    const id = row.form_id as string;
-    countMap.set(id, (countMap.get(id) ?? 0) + 1);
-  }
-
-  const enriched = (forms ?? []).map((f) => ({
-    ...f,
-    response_count: countMap.get(f.id as string) ?? 0,
+  const enriched = (forms ?? []).map(({ rsvp_responses, ...form }) => ({
+    ...form,
+    response_count: rsvp_responses?.[0]?.count ?? 0,
   }));
 
   return NextResponse.json({ forms: enriched });
@@ -123,9 +113,9 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    const msg = error.message.includes("duplicate")
+    const msg = error.code === "23505"
       ? `Subdomain "${slug}" is already taken.`
-      : error.message;
+      : "Could not create form.";
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 

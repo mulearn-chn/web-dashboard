@@ -18,6 +18,8 @@ run(async (db, event) => {
   const form = (await db.query("insert into rsvp_forms(title,event_id,subdomain_slug,fields,max_responses) values ('Mock',$1,'signup',$2,2) returning *",
     [event, JSON.stringify(fields)])).rows[0];
   const getRows = async () => (await db.query("select answers from rsvp_responses where form_id=$1",[form.id])).rows;
+  let track = false;
+  let visits = 0;
   let formsUnavailable = false;
   let insertFailure = false;
   const rest = http.createServer(async (req,res) => {
@@ -36,6 +38,12 @@ run(async (db, event) => {
           [row.form_id,row.submission_id,row.respondent_email,row.respondent_name,row.answers]);
         res.writeHead(201).end();
         return;
+      }
+      if (table === "event_insight_settings") return res.end(JSON.stringify(track ? [{tracking_since:new Date().toISOString()}] : []));
+      if (table === "record_event_visit") {
+        visits++;
+        // A telemetry outage must never break the form.
+        return res.writeHead(503).end('{"message":"Unavailable"}');
       }
       const count = (await getRows()).length;
       if (table === "rsvp_responses") {
@@ -92,10 +100,12 @@ run(async (db, event) => {
     for(const width of [1440,390]) {
       const page=await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(8000);
+      track = width === 390;
       let attempts=0;
       await page.route("**/*",async route=>{
         const req=route.request();
         if(!req.url().startsWith(url+"/"))return route.abort();
+        if(req.url().endsWith("/visit"))return route.continue();
         if(req.method()==="POST"){
           attempts++;
           if(attempts===1){
@@ -111,6 +121,7 @@ run(async (db, event) => {
       const submit=page.locator("button[type=submit]");
       await submit.waitFor();
       await page.waitForTimeout(700);
+      assert.equal(visits,track ? 1 : 0);
       await page.locator("#input-Email").fill(width+"@example.invalid");
       await page.locator("#input-Name").fill("Fixture");
       await page.locator('#field-Consent input').check();

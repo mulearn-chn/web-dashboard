@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useDashboardActions } from "./useDashboardActions";
+
+import { useRef, useState } from "react";
 import {
   AlignLeft,
   ArrowDown,
@@ -196,18 +198,38 @@ function AnswerCell({
   return <span className="whitespace-pre-wrap">{value}</span>;
 }
 
-export function FormsManager({
-  initialForms,
+type FormListProps = {
+  events: Pick<PortalEvent, "id" | "title" | "status" | "event_month" | "event_date_label">[];
+  rootDomain: string;
+  defaultEventId?: string;
+};
+
+export function FormsManager({ initialForms, ...props }: FormListProps & { initialForms: RsvpForm[] }) {
+  const [forms, setForms] = useState(initialForms);
+  const actions = useDashboardActions();
+  return (
+    <>
+      {actions.notice}
+      <FormsPanel {...props} store={{ forms, setForms, actions }} />
+    </>
+  );
+}
+
+// Inside an event, the settings tab and form editor share the same pending
+// requests and confirmed state, even when the user switches tabs mid-save.
+export function FormsPanel({
+  store,
   events,
   rootDomain,
   defaultEventId,
-}: {
-  initialForms: RsvpForm[];
-  events: PortalEvent[];
-  rootDomain: string;
-  defaultEventId?: string;
+}: FormListProps & {
+  store: {
+    forms: RsvpForm[];
+    setForms: React.Dispatch<React.SetStateAction<RsvpForm[]>>;
+    actions: ReturnType<typeof useDashboardActions>;
+  };
 }) {
-  const [forms, setForms] = useState<RsvpForm[]>(initialForms);
+  const { forms, setForms, actions } = store;
   const [showBuilder, setShowBuilder] = useState(false);
   const [formFilter, setFormFilter] = useState<"all" | "data_collection" | "event">("all");
   const [listSearch, setListSearch] = useState("");
@@ -236,6 +258,8 @@ export function FormsManager({
 
   const [inspectingForm, setInspectingForm] = useState<RsvpForm | null>(null);
   const [responses, setResponses] = useState<RsvpResponse[]>([]);
+  const responseRequest = useRef<AbortController | null>(null);
+  const [responseError, setResponseError] = useState(false);
   const [loadingResponses, setLoadingResponses] = useState(false);
 
   const rootHost = rootDomain.replace(/^https?:\/\//, "");
@@ -415,7 +439,7 @@ export function FormsManager({
         method: editingId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          editingId ? { ...payload, is_open: forms.find((f) => f.id === editingId)?.is_open ?? true } : { ...payload, is_open: true }
+          editingId ? payload : { ...payload, is_open: true }
         ),
       });
       const data = (await res.json()) as { form?: RsvpForm; error?: string };
@@ -450,43 +474,33 @@ export function FormsManager({
     }
   };
 
-  const toggleOpen = async (form: RsvpForm) => {
-    const res = await fetch(`/api/forms/${form.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ is_open: !form.is_open }),
-    });
-    const data = (await res.json()) as { form?: RsvpForm };
-    if (res.ok && data.form) {
-      setForms((prev) =>
-        prev.map((f) =>
-          f.id === form.id
-            ? { ...data.form!, response_count: f.response_count }
-            : f
-        )
-      );
-    }
-  };
-
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
     if (!confirm("Delete this form and every response collected through it?")) return;
-    const res = await fetch(`/api/forms/${id}`, { method: "DELETE" });
-    if (res.ok) {
+    actions.remove(id, "/api/forms/" + id, () => {
       setForms((prev) => prev.filter((form) => form.id !== id));
-      if (inspectingForm?.id === id) setInspectingForm(null);
+      setInspectingForm((current) => current?.id === id ? null : current);
       if (editingId === id) resetBuilder();
-    }
+    });
   };
 
   const openResponses = async (form: RsvpForm) => {
+    responseRequest.current?.abort();
+    const controller = new AbortController();
+    responseRequest.current = controller;
     setInspectingForm(form);
     setLoadingResponses(true);
+    setResponseError(false);
+    setResponses([]);
     try {
-      const res = await fetch(`/api/forms/${form.id}`);
-      const data = (await res.json()) as { responses?: RsvpResponse[] };
-      setResponses(data.responses ?? []);
+      const res = await fetch("/api/forms/" + form.id, { signal: controller.signal });
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (!Array.isArray(data.responses)) throw new Error();
+      if (!controller.signal.aborted) setResponses(data.responses);
+    } catch {
+      if (!controller.signal.aborted) setResponseError(true);
     } finally {
-      setLoadingResponses(false);
+      if (!controller.signal.aborted) setLoadingResponses(false);
     }
   };
 
@@ -1219,7 +1233,7 @@ export function FormsManager({
               )}
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || (!!editingId && actions.pending.has(editingId))}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-5 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-60"
               >
                 {saving ? (
@@ -1378,6 +1392,7 @@ export function FormsManager({
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--line)] pt-3">
                   <button
                     type="button"
+                    disabled={actions.pending.has(form.id)}
                     onClick={() => startEdit(form)}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink)] transition-colors hover:border-[var(--brand)] hover:text-[var(--brand)]"
                   >
@@ -1419,14 +1434,18 @@ export function FormsManager({
 
                   <button
                     type="button"
-                    onClick={() => toggleOpen(form)}
+                    disabled={actions.pending.has(form.id) || (saving && editingId === form.id)}
+                    aria-busy={actions.pending.has(form.id)}
+                    onClick={() => actions.toggleForm(form, setForms)}
                     className="rounded-xl border border-[var(--line)] px-3 py-2 text-xs font-semibold text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
                   >
-                    {form.is_open ? "Close form" : "Reopen form"}
+                    {actions.pending.has(form.id) ? "Updating…" : form.is_open ? "Close form" : "Reopen form"}
                   </button>
 
                   <button
                     type="button"
+                    disabled={actions.pending.has(form.id) || (saving && editingId === form.id)}
+                    aria-busy={actions.pending.has(form.id)}
                     onClick={() => handleDelete(form.id)}
                     aria-label="Delete form"
                     className="rounded-xl border border-[var(--line)] p-2 text-red-600 transition-colors hover:bg-red-50"
@@ -1472,7 +1491,7 @@ export function FormsManager({
               </a>
               <button
                 type="button"
-                onClick={() => setInspectingForm(null)}
+                onClick={() => { responseRequest.current?.abort(); setInspectingForm(null); }}
                 className="rounded-xl border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-muted)]"
               >
                 Close
@@ -1482,6 +1501,11 @@ export function FormsManager({
 
           {loadingResponses ? (
             <p className="py-6 text-sm text-[var(--ink-muted)]">Loading responses…</p>
+          ) : responseError ? (
+            <p role="alert" className="py-6 text-sm">
+              Could not load responses.{" "}
+              <button type="button" className="underline" onClick={() => openResponses(inspectingForm)}>Try again</button>
+            </p>
           ) : responses.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[var(--line)] px-6 py-8 text-center">
               <p className="text-sm font-semibold text-[var(--ink)]">No responses yet</p>

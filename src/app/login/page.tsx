@@ -55,7 +55,7 @@ export default function LoginPage() {
       );
     } else if (reason === "db") {
       setNotice(
-        "Database permission error on portal_members. Run the GRANT statements from supabase/schema.sql in Supabase SQL Editor."
+        "We could not check your membership. Please try again or contact your chapter admin."
       );
     } else if (reason === "no-member") {
       setNotice(
@@ -75,17 +75,14 @@ export default function LoginPage() {
         password,
       });
       if (signInError) {
-        setError(signInError.message);
+        setError(signInError.status === 429
+          ? "Too many sign-in attempts. Please wait before trying again."
+          : "Could not sign in. Check your email and password or contact your chapter admin.");
         return;
       }
-      router.push("/dashboard");
-      router.refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Portal auth is not configured yet. Check your environment variables."
-      );
+      router.replace("/dashboard");
+    } catch {
+      setError("Sign-in is unavailable. Please check your connection and try again.");
     } finally {
       setLoading(false);
     }

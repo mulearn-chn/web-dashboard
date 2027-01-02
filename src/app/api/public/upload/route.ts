@@ -28,11 +28,12 @@ export async function POST(request: Request) {
     const admin = createSupabaseAdminClient();
     const { data: form, error: formError } = await admin
       .from("rsvp_forms")
-      .select("id,fields,is_open,max_responses")
+      .select("id,fields,is_open,max_responses,rsvp_responses(count)")
       .eq("subdomain_slug", slug)
       .maybeSingle();
 
-    if (formError || !form) {
+    if (formError) return NextResponse.json({ error: "Unable to verify form availability. Please retry." }, { status: 503 });
+    if (!form) {
       return NextResponse.json({ error: "Form not found." }, { status: 404 });
     }
 
@@ -44,12 +45,8 @@ export async function POST(request: Request) {
     }
 
     if (form.max_responses) {
-      const { count, error: countError } = await admin
-        .from("rsvp_responses")
-        .select("id", { count: "exact", head: true })
-        .eq("form_id", form.id);
-
-      if (countError || count == null) {
+      const count = form.rsvp_responses?.[0]?.count;
+      if (typeof count !== "number") {
         return NextResponse.json({ error: "Could not verify availability. Please retry." }, { status: 503 });
       }
       if (count >= form.max_responses) {

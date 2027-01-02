@@ -1,3 +1,4 @@
+import { validGallery } from "@/lib/gallery";
 import { eventDate } from "@/lib/event-date";
 import { NextResponse } from "next/server";
 import { canAccessEvent, getCurrentPortalMember, isFullPortalMember } from "@/lib/auth";
@@ -28,6 +29,12 @@ export async function PATCH(
   ];
 
   const updates: Record<string, unknown> = {};
+  if ("gallery_urls" in body) {
+    if (!validGallery(body.gallery_urls, id, process.env.CLOUDINARY_CLOUD_NAME)) {
+      return NextResponse.json({ error: "Invalid or duplicate gallery photos." }, { status: 400 });
+    }
+    updates.gallery_urls = body.gallery_urls;
+  }
   if ("event_sort_date" in body || "event_month" in body || "event_date_label" in body) {
     const date = eventDate(body.event_sort_date);
     if (!date) {
@@ -48,7 +55,7 @@ export async function PATCH(
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not update event." }, { status: 400 });
   }
   return NextResponse.json({ event: data });
 }
@@ -73,7 +80,7 @@ export async function DELETE(
   const { error } = await admin.from("events").delete().eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not delete event." }, { status: 400 });
   }
   return NextResponse.json({ ok: true });
 }

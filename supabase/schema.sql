@@ -126,20 +126,9 @@ alter table public.events enable row level security;
 alter table public.rsvp_forms enable row level security;
 alter table public.rsvp_responses enable row level security;
 
--- Privileges (required in Supabase projects that do not apply default grants).
--- RLS still enforces access; these grants only let the roles reach the tables.
+-- Authenticated portal operations go through server-side permission checks.
+-- Never change schema-wide default grants for unrelated tables or functions.
 grant usage on schema public to anon, authenticated, service_role;
-
-grant all on all tables in schema public to anon, authenticated, service_role;
-grant all on all sequences in schema public to anon, authenticated, service_role;
-grant all on all routines in schema public to anon, authenticated, service_role;
-
-alter default privileges in schema public
-  grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public
-  grant all on sequences to anon, authenticated, service_role;
-alter default privileges in schema public
-  grant all on functions to anon, authenticated, service_role;
 
 -- portal_members policies
 drop policy if exists "Portal members read roster" on public.portal_members;
@@ -157,13 +146,9 @@ create policy "Admins manage portal members"
 drop policy if exists "Public reads published events" on public.events;
 create policy "Public reads published events"
   on public.events for select
-  using (status in ('published', 'archived') or public.is_portal_member());
+  to anon, authenticated using (status in ('published', 'archived'));
 
 drop policy if exists "Portal team writes events" on public.events;
-create policy "Portal team writes events"
-  on public.events for all
-  using (public.is_portal_member())
-  with check (public.is_portal_member());
 
 -- rsvp_forms policies (portal team manages; public reads open forms via server routes)
 drop policy if exists "Portal team manages forms" on public.rsvp_forms;
@@ -183,12 +168,9 @@ create policy "Portal team deletes responses"
   on public.rsvp_responses for delete
   using (public.is_portal_member());
 
--- Explicit role grants (required for newer Supabase projects / sb_secret_ keys)
-grant usage on schema public to anon, authenticated, service_role;
-grant all on all tables in schema public to service_role;
-grant all on all sequences in schema public to service_role;
-grant select, insert, update, delete on public.portal_members, public.events, public.rsvp_forms, public.rsvp_responses to authenticated;
-grant select on public.events to anon;
+revoke all on public.portal_members, public.events, public.rsvp_forms, public.rsvp_responses from anon, authenticated;
+grant all on public.portal_members, public.events, public.rsvp_forms, public.rsvp_responses to service_role;
+grant select on public.events to anon, authenticated;
 
 -- 5. Event-specific collaborator admins & Form organizer customization (incremental migration)
 alter table public.rsvp_forms
@@ -219,4 +201,4 @@ create policy "Portal team manages event admins"
   with check (public.is_portal_member());
 
 grant all on public.event_admins to service_role;
-grant select, insert, update, delete on public.event_admins to authenticated;
+revoke all on public.event_admins from anon, authenticated;

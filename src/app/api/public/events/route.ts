@@ -39,26 +39,26 @@ export async function GET() {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from("events")
-    .select(
-      "id,title,slug,tag,academic_year,event_month,event_date_label,event_sort_date,description,poster_url,is_featured,status"
-    )
-    .in("status", ["published", "archived"])
-    .order("event_sort_date", { ascending: false });
+  // Independent reads: availability must stay fresh even when the event list is unchanged.
+  const [{ data, error }, { data: forms, error: formsError }] = await Promise.all([
+    admin
+      .from("events")
+      .select(
+        "id,title,slug,tag,academic_year,event_month,event_date_label,event_sort_date,description,poster_url,is_featured,status"
+      )
+      .in("status", ["published", "archived"])
+      .order("event_sort_date", { ascending: false }),
+    admin
+      .from("rsvp_forms")
+      .select("id,event_id,subdomain_slug,is_open,max_responses,rsvp_responses(count)")
+      .not("event_id", "is", null),
+  ]);
 
   if (error) {
     return NextResponse.json({ error: "Could not load events." }, { status: 503, headers });
   }
 
   const events = (data ?? []) as PublicEventRow[];
-
-  // Attach the RSVP form linked to each event so the public site can show a
-  // Register button that points at the real form.
-  const { data: forms, error: formsError } = await admin
-    .from("rsvp_forms")
-    .select("id,event_id,subdomain_slug,is_open,max_responses,rsvp_responses(count)")
-    .not("event_id", "is", null);
 
   // Keep the schedule and archive available during a registration lookup
   // failure. No form should be advertised until availability is confirmed.

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { checkApiRequest } from "@/lib/api-limit";
 import { RESERVED_SUBDOMAINS } from "@/lib/types";
 
 function extractSubdomain(hostHeader: string | null): string | null {
@@ -42,10 +43,17 @@ function extractSubdomain(hostHeader: string | null): string | null {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Never rewrite API or static internals
+  if (pathname.startsWith("/api/")) {
+    const blocked = await checkApiRequest(request, pathname);
+    if (blocked) return blocked;
+    const response = NextResponse.next();
+    response.headers.set("Cache-Control", pathname.startsWith("/api/public/") ? "no-store" : "private, no-store");
+    return response;
+  }
+
+  // Never rewrite static internals
   if (
     pathname.startsWith("/_next") ||
-    pathname.startsWith("/api") ||
     pathname.startsWith("/favicon")
   ) {
     return NextResponse.next();
@@ -57,6 +65,8 @@ export async function middleware(request: NextRequest) {
     url.pathname = `/f/${subdomain}${pathname === "/" ? "" : pathname}`;
     return NextResponse.rewrite(url);
   }
+
+  if (pathname !== "/" && !pathname.startsWith("/dashboard")) return NextResponse.next();
 
   // Keep Supabase auth session cookies fresh on portal routes
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -82,7 +92,9 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser();
+  // Only refresh expiring cookies here. Never authorize from session data.
+  // Protected pages and API handlers verify the user with getUser() in lib/auth.
+  await supabase.auth.getSession();
   return response;
 }
 

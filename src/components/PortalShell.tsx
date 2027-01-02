@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
@@ -11,6 +11,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
   Menu,
   Plus,
@@ -23,6 +24,15 @@ import { MulearnLogo, MuSymbol } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
 const SIDEBAR_STORAGE_KEY = "portal-sidebar-collapsed";
+
+function NavigationIcon({ icon: Icon }: { icon: typeof CalendarDays }) {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <LoaderCircle role="status" aria-label="Loading page" className="h-[18px] w-[18px] shrink-0 animate-spin" />
+  ) : (
+    <Icon className="h-[18px] w-[18px] shrink-0 stroke-[2]" />
+  );
+}
 
 export function PortalShell({
   member,
@@ -45,7 +55,7 @@ export function PortalShell({
   });
 
   const links = [
-    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    ...(member.role === "event_admin" ? [] : [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }]),
     { href: "/dashboard/events", label: "Events", icon: CalendarDays },
     { href: "/dashboard/forms", label: "Forms", icon: FileSpreadsheet },
     ...(member.role === "admin"
@@ -213,6 +223,7 @@ export function PortalShell({
               <Link
                 key={link.href}
                 href={link.href}
+                onNavigate={() => setOpen(false)}
                 title={isRail ? link.label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={`group relative flex h-11 items-center rounded-xl border-2 transition-all duration-150 ${
@@ -223,7 +234,7 @@ export function PortalShell({
                     : "border-transparent text-[var(--ink-muted)] hover:border-[var(--line)] hover:bg-[var(--bg-soft)] hover:text-[var(--ink)]"
                 }`}
               >
-                <Icon className="h-[18px] w-[18px] shrink-0 stroke-[2]" />
+                <NavigationIcon icon={Icon} />
                 {!isRail && (
                   <span className="truncate text-[13px] font-semibold">
                     {link.label}
@@ -235,7 +246,7 @@ export function PortalShell({
         </nav>
 
         {/* Quick Create CTA */}
-        <div className="mt-5">
+        {member.role !== "event_admin" && <div className="mt-5">
           {isRail ? (
             <Link
               href="/dashboard/events?new=1"
@@ -263,7 +274,7 @@ export function PortalShell({
               </span>
             </Link>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Bottom Account & Controls Dock */}
