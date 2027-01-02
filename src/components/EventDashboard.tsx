@@ -4,8 +4,10 @@ import { useDashboardActions } from "./useDashboardActions";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
+  BarChart3,
   CalendarDays,
   Check,
   Copy,
@@ -38,7 +40,11 @@ import {
   type RsvpResponse,
 } from "@/lib/types";
 
-type SectionId = "overview" | "details" | "guests" | "forms" | "team" | "settings";
+const EventInsights = dynamic(() => import("./EventInsights"), {
+  loading: () => <p role="status">Loading insights…</p>,
+});
+
+type SectionId = "insights" | "overview" | "details" | "guests" | "forms" | "team" | "settings";
 
 const SEGMENT_COLORS = [
   "#38BDF8",
@@ -381,6 +387,7 @@ export function EventDashboard({
     { id: "details", label: "Details", icon: SlidersHorizontal },
     { id: "guests", label: "Guests", icon: Users },
     { id: "forms", label: "Forms", icon: FileSpreadsheet },
+    { id: "insights", label: "Insights", icon: BarChart3 },
     { id: "team", label: "Team", icon: UserPlus },
     { id: "settings", label: "Settings", icon: Settings },
   ];
@@ -777,6 +784,8 @@ export function EventDashboard({
             )}
           </div>
         )}
+
+        {section === "insights" && <EventInsights id={event.id} draft={event.status === "draft"} />}
 
         {/* FORMS (Modify / Create Form) */}
         {section === "forms" && (

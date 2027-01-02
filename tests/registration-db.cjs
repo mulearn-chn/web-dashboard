@@ -98,7 +98,7 @@ async function run(check) {
     assert.equal(await insert(survey,"test@example.invalid","same"),"ok");
     assert.equal(await insert(survey,"test@example.invalid","same"),"ok");
     console.log("PASS historical duplicates, normalized email and muID, 12-way races, capacity, close/reopen, retry and standalone forms");
-    if (check) await check(db, event);
+    if (check) await check(db, event, owner);
   } finally {
     await Promise.all([owner.end(), db.end()]);
     exec("pg_ctl",["-D",data,"-m","fast","-w","stop"]);

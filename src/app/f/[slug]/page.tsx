@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isPortalConfigured } from "@/lib/auth";
+import { FormVisit } from "@/components/FormVisit";
 import { PublicRsvpForm } from "@/components/PublicRsvpForm";
 import type { FormField } from "@/lib/types";
 
@@ -76,12 +77,19 @@ export default async function PublicFormPage({
   let eventTitle: string | null = null;
   let eventDate: string | null = null;
 
+  let tracking = false;
   if (form.event_id) {
-    const { data: event } = await admin
-      .from("events")
-      .select("title,event_month,event_date_label,event_sort_date")
-      .eq("id", form.event_id)
-      .maybeSingle();
+    const [{ data: event }, { data: metrics }] = await Promise.all([
+      admin.from("events")
+        .select("title,event_month,event_date_label,event_sort_date,status")
+        .eq("id", form.event_id)
+        .maybeSingle(),
+      admin.from("event_insight_settings")
+        .select("tracking_since")
+        .eq("event_id", form.event_id)
+        .maybeSingle(),
+    ]);
+    tracking = event?.status === "published" && Boolean(metrics?.tracking_since);
 
     if (event) {
       eventTitle = event.title;
@@ -92,6 +100,8 @@ export default async function PublicFormPage({
   }
 
   return (
+    <>
+    {tracking && <FormVisit eventId={form.event_id} slug={form.subdomain_slug} />}
     <PublicRsvpForm
       slug={form.subdomain_slug}
       title={form.title}
@@ -106,5 +116,6 @@ export default async function PublicFormPage({
       eventTitle={eventTitle}
       eventDate={eventDate}
     />
+    </>
   );
 }

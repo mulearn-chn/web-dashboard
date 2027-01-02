@@ -10,6 +10,20 @@ const listen = server => new Promise(resolve =>
 async function check() {
   const member = { id: "mock", user_id: "u", role: "admin", email: "test@example.invalid", full_name: "Local Admin" };
   const form = { id: "f", event_id: "event", title: "Test form", is_open: true, fields: [], subdomain_slug: "local", created_at: new Date().toISOString() };
+  const report = {
+    eventId: "event", title: "Odyssey • Campus Challenge", slug: "campus", day: "2027-01-02",
+    date: "2027-01-15", asOf: "2027-01-02T12:00:00Z", total: 60, today: 15,
+    yesterday: 10, week: 35, capacity: 80,
+    daily: [0,0,5,0,10,0,5,5,0,0,5,5,10,15],
+    hours: Array.from({length:24}, (_,i) => [i===10?15:0,i===12?10:0,i===10?25:i===12?20:i===20?15:0]),
+    visits: null,
+    settings: {shared:false, tracking:false, traffic:false, timing:false, charts:[]},
+    charts: [
+      {key:"track", title:"Internal", label:"Tracks", buckets:{Code:45, Design:15}},
+      {key:"small", title:"Internal", label:"Small group", buckets:{Small:1, Other:59}},
+      {key:"private", title:"Internal", label:"Restricted", buckets:{Special:35}},
+    ],
+  };
   const calls = [];
   let measureFeed = false;
   let feedReads = 0;
@@ -35,7 +49,24 @@ async function check() {
     if (req.method === "HEAD") return res.end();
     if (table === "portal_members") return send([member]);
     if (table === "events" && url.searchParams.has("id")) {
-      return send([{ id: "event", title: "Test event", status: "published", tag: "Test" }]);
+      return send([{ id: "event", title: "Test event", slug: "campus", status: "published", tag: "Test" }]);
+    }
+    if (table === "event_insights") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const params = JSON.parse(body);
+      assert.equal(params.p_slug, "campus");
+      return send(params.p_public && !report.settings.shared ? null : report);
+    }
+    if (table === "event_insight_settings") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const next = JSON.parse(body);
+      report.settings = { ...next, tracking: Boolean(next.tracking_since) };
+      if (next.tracking_since) report.visits = {
+        since: next.tracking_since, views: 170, sessions: 105, today: 20, week: 100, registrations: 60,
+      };
+      return res.writeHead(201).end();
     }
     if (table === "rsvp_forms") {
       if (req.method === "PATCH") {
@@ -125,6 +156,48 @@ async function check() {
     await button("Forms").click();
     await button("Reopen form").waitFor();
     console.log("Form status stayed synchronized across event tabs");
+    const api = url + "/api/public/events/campus/insights";
+    assert.equal((await fetch(api)).status,404);
+    await button("Insights").click();
+    await page.getByText("Private insights").waitFor();
+    await page.getByLabel(/Share event title/).check();
+    await page.getByLabel(/Include registration trends/).check();
+    await page.getByLabel(/Count registration page views/).check();
+    await page.getByLabel(/Include page views/).check();
+    await page.getByText(/Public questions/).click();
+    await page.getByLabel(/Internal · Tracks/).check();
+    await page.getByLabel(/Internal · Small group/).check();
+    await button("Preview public report").click();
+    await page.getByText("Public preview", {exact:false}).waitFor();
+    assert.equal((await fetch(api)).status,404);
+    await button("Save settings").click();
+    await page.getByText("Public link enabled").waitFor();
+    const response = await fetch(api);
+    assert.equal(response.headers.get("cache-control"),"no-store");
+    const summary = await response.json();
+    assert.equal(summary.charts.length,1);
+    assert.doesNotMatch(JSON.stringify(summary), /Internal|Small|Restricted|eventId|settings/);
+    const visitor = await browser.newPage();
+    visitor.setDefaultTimeout(6000);
+    await visitor.route("**/*", route => route.request().url().startsWith(url + "/") ? route.continue() : route.abort());
+    await visitor.goto(url + "/events/campus/insights");
+    await visitor.getByText("Conversion funnel").waitFor();
+    await visitor.getByText("Tracks",{exact:true}).waitFor();
+    for (const width of [1440,390]) {
+      await visitor.setViewportSize({width,height:900});
+      assert.ok(await visitor.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.getByLabel(/Share event title/).uncheck();
+    await button("Save settings").click();
+    await page.getByText("Private insights").waitFor();
+    await visitor.getByRole("button",{name:"Refresh", exact:true}).click();
+    await visitor.getByText(/unavailable or private/).waitFor();
+    assert.equal((await fetch(api)).status,404);
+    member.role = "documentation";
+    const denied = await page.request.patch(url + "/api/events/event/insights",{data:report.settings});
+    assert.equal(denied.status(),403);
+    console.log("PASS admin preview, opt-in sharing, small group suppression, desktop/mobile, revocation and roles");
+    await visitor.close();
     authValid = false;
     await page.goto(url + "/dashboard/forms");
     await page.waitForURL(/\/login/);

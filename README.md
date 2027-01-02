@@ -100,3 +100,47 @@ node tests/registration-flow.cjs
 The browser suite includes tests/registration-db.cjs, which can also be run
 independently. On other platforms use a local PostgreSQL 16 bin directory
 with initdb and pg_ctl available. No hosted database URL is needed.
+
+## Event insights
+
+Open **Events → Manage event → Insights**. Members with event access can
+inspect the private report. Only the portal admin role can save settings,
+publish a link or enable tracking. The preview includes unsaved choices.
+Public URL: `/events/<event-slug>/insights`. Publishing is opt-in per event.
+Drafts are always private. Archived events can retain their public reports.
+Uncheck sharing and save to revoke access. An already open page rechecks when
+visible and every 60 seconds. Previously downloaded summaries cannot be recalled.
+
+### Rollout
+
+1. Apply `supabase/migrations/20270102_event_insights.sql` once after the
+   registration reliability migration. It adds two RLS-protected tables
+   and two server-only RPCs. Existing registrations stay unchanged.
+2. Deploy the dashboard with its existing Supabase settings. Verify a private
+   link from a signed-out browser before enabling any sharing. Check that
+   publishing, revoking and hiding draft events work in the hosted environment.
+3. Review question and option labels before publishing. Never approve identifying
+   or sensitive categories. Set rate limits for the public visit endpoint and
+   agree on a session-data retention schedule before enabling analytics.
+4. For rollback, disable sharing and tracking, then revert the dashboard release.
+   Leave the additive migration in place to preserve collected analytics.
+
+### Definitions
+
+- All linked forms contribute submissions, including repeat submissions across
+  forms. Capacity appears only if every linked form has a limit. Weeks start
+  Monday in Asia/Kolkata. Registration totals do not indicate attendance.
+- Charts use configured choice labels or whole-number groups. Team size needs
+  an actual team-size question. Free text, uploads and participant identities
+  are excluded. Public breakdowns containing nonzero groups below five are
+  suppressed. The overall registration total is visible even below five.
+- Tracking starts when enabled for published events. It uses an event-scoped
+  tab session identifier, respects browser privacy signals and ignores repeat
+  views within 30 seconds on the same IST day. No session is joined to an RSVP.
+  Conversion is submissions divided by recorded page views for the tracking
+  period, not an attributed visitor journey. It can exceed 100%. Disabling
+  tracking stops collection. Re-enabling starts a fresh period without purging
+  old visit records.
+- After building, run `node tests/insights-db.cjs`, `node tests/dashboard-performance.cjs`
+  and `node tests/registration-flow.cjs` using the existing isolated PostgreSQL
+  and Playwright test setup.
