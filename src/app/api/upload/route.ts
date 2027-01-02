@@ -20,8 +20,8 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Cannot upload photos for this event." }, { status: 403 });
       }
       folder = galleryFolder(galleryId);
-    } else if (folder.replace(/[^a-zA-Z0-9/_-]/g, "").startsWith("mulearn-chn/gallery/")) {
-      return NextResponse.json({ error: "Select a gallery event." }, { status: 400 });
+    } else if (!["mulearn-chn/events", "mulearn-chn/forms", "mulearn-chn/organizers"].includes(folder)) {
+      return NextResponse.json({ error: "Invalid upload destination." }, { status: 400 });
     }
 
     if (!(file instanceof File)) {
@@ -31,7 +31,8 @@ export async function POST(request: Request) {
     const uploaded = await uploadImageToCloudinary(file, folder);
     return NextResponse.json(uploaded, { status: 201 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Upload failed";
+    const message = error instanceof Error && /^(Unsupported image type|Image exceeds)/.test(error.message)
+      ? error.message : "Image upload failed. Please retry.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

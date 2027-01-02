@@ -366,8 +366,8 @@ export function PublicRsvpForm({
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        if (res.status >= 400 && res.status < 500) submissionId.current = null;
-        setRetry(res.status >= 500);
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) submissionId.current = null;
+        setRetry(res.status === 429 || res.status >= 500);
         setFormError(data.error || "We could not confirm your response. Please try again.");
         return;
       }

@@ -61,7 +61,7 @@ async function run(check) {
       await session.query(migration);
       for (const role of ["anon", "authenticated"]) {
         await session.query("set role " + role);
-        assert.equal((await session.query("select * from rsvp_responses")).rowCount,0);
+        await assert.rejects(session.query("select * from rsvp_responses"), {code:"42501"});
         await assert.rejects(session.query("select public.rsvp_muid('[]', '{}')"),{code:"42501"});
         await assert.rejects(session.query("insert into rsvp_responses(form_id,respondent_name,respondent_email) values ($1,'Test','')",[legacy]));
         await session.query("reset role");

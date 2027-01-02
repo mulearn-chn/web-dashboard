@@ -18,7 +18,7 @@ Separate Next.js repository for the **Admin** and **Documentation** teams of **�
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
    - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
    - `NEXT_PUBLIC_ROOT_DOMAIN` (e.g. `forms.mulearnchn.org` in production, `localhost:3001` locally)
-3. For a fresh database, run `supabase/schema.sql` and then the registration migration described below.
+3. For a fresh database, run `supabase/schema.sql` and then all SQL files in `supabase/migrations` once in filename order. Confirm the first admin's email before login.
 4. Create your first Admin user in **Supabase → Authentication → Users**, then insert them into `portal_members`:
    ```sql
    insert into public.portal_members (email, full_name, role)
@@ -175,3 +175,32 @@ event page usable. The existing public schedule response remains unchanged.
 Local checks: run `node tests/gallery-db.cjs` with the isolated PostgreSQL
 fixture, then `node tests/dashboard-performance.cjs` against a production build
 with the loopback database and mocked Cloudinary transport.
+
+## Access controls and API limits
+
+For an existing installation, confirm the prior migrations are present and review
+direct Supabase clients before applying
+`supabase/migrations/20270102_portal_access_limits.sql` once before rollout.
+The migration revokes browser access to private portal tables and keeps read
+access to published and archived events. Use the portal APIs for private data.
+Keep the service role key server-only. Do not rerun the base schema on a live
+project. Review legacy default grants for future tables separately.
+Roll back the application first if needed. Leave the counters and restrictive
+grants in place unless a reviewed client requires a specific permission.
+
+The portal verifies confirmed Supabase users and checks membership on the server.
+Password sign-in goes directly to Supabase. Review Auth rate limits separately.
+Treat Sheets export URLs as secrets since the token grants read access.
+
+On Vercel, API requests use a local counter followed by a shared Supabase RPC
+per allowed request. The key groups requests by operation and platform-provided
+client address, hashed daily for storage. Local development uses one bucket
+per operation per instance. Set PORTAL_SHARED_LIMITS=1 to test the shared RPC
+outside Vercel (all clients share that bucket). A timeout after 1.5 seconds or
+store failure logs a warning and leaves per-instance limits active for 30 seconds.
+Distributed enforcement is weaker during fallback.
+
+See src/lib/api-limit.ts for the one-minute budgets. A 429 includes Retry-After
+in seconds. In preview, verify cookies, origins, direct table permissions, shared
+counter writes and throttling with synthetic data. Measure API latency and watch
+429s on shared campus networks and the website server before tuning budgets.

@@ -16,7 +16,8 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { requirePortalMember } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { isFullPortalMember, requirePortalMember } from "@/lib/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/PortalShell";
 import {
@@ -80,6 +81,7 @@ function buildDailySeries(rows: ResponseRow[], days = 14): DailyPoint[] {
 
 export default async function DashboardHomePage() {
   const member = await requirePortalMember();
+  if (!isFullPortalMember(member)) redirect("/dashboard/events");
   const admin = createSupabaseAdminClient();
 
   const since = new Date();

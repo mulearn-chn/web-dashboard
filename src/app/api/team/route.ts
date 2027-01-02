@@ -9,6 +9,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  if (member.role !== "admin") return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin
     .from("portal_members")
@@ -16,7 +17,7 @@ export async function GET() {
     .order("created_at", { ascending: true });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load team." }, { status: 500 });
   }
   return NextResponse.json({ members: data ?? [] });
 }
@@ -55,9 +56,9 @@ export async function POST(request: Request) {
   let authResult: { userId: string | null; generatedPassword: string | null };
   try {
     authResult = await ensureAuthUser(email, fullName, body.password);
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not create user login." },
+      { error: "Could not create the login. Check the email and password requirements." },
       { status: 400 }
     );
   }
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not add team member." }, { status: 400 });
   }
   return NextResponse.json(
     { member: data, password: authResult.generatedPassword },
@@ -104,7 +105,7 @@ export async function DELETE(request: Request) {
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("portal_members").delete().eq("id", id);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not remove team member." }, { status: 400 });
   }
   return NextResponse.json({ ok: true });
 }

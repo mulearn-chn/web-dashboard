@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentPortalMember } from "@/lib/auth";
+import { canAccessEvent, getCurrentPortalMember } from "@/lib/auth";
 import { buildResponsesCsv } from "@/lib/csv";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { FormField, RsvpResponse } from "@/lib/types";
@@ -16,7 +16,7 @@ export async function GET(
   const admin = createSupabaseAdminClient();
   const { data: form, error: formError } = await admin
     .from("rsvp_forms")
-    .select("id,title,subdomain_slug,fields,export_token")
+    .select("id,event_id,title,subdomain_slug,fields,export_token")
     .eq("id", id)
     .maybeSingle();
 
@@ -31,6 +31,9 @@ export async function GET(
     if (!member) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!canAccessEvent(member, form.event_id)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
   }
 
   const { data: responses, error: resError } = await admin
@@ -40,7 +43,7 @@ export async function GET(
     .order("submitted_at", { ascending: false });
 
   if (resError) {
-    return NextResponse.json({ error: resError.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not export responses." }, { status: 500 });
   }
 
   const csv = buildResponsesCsv(

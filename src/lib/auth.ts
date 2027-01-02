@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "./supabase/server";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -39,7 +41,7 @@ export async function ensureAuthUser(
   const initialPassword =
     cleanPassword && cleanPassword.length >= 6
       ? cleanPassword
-      : `Mulearn@${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+      : "Chn!" + randomBytes(18).toString("base64url");
 
   const { data, error } = await admin.auth.admin.createUser({
     email: email.trim().toLowerCase(),
@@ -62,6 +64,14 @@ export async function ensureAuthUser(
   };
 }
 
+// React's cache is scoped to the current server render. Never cache a user
+// or role across requests, including when a membership has just been revoked.
+const verifiedUser = cache(async () => {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getUser();
+  return error ? null : data.user;
+});
+
 /**
  * Resolves the signed-in user's portal_members record (or event_admins invites)
  * and auto-links user_id on first login.
@@ -69,12 +79,10 @@ export async function ensureAuthUser(
 export async function getCurrentPortalMember(): Promise<PortalMember | null> {
   if (!isPortalConfigured()) return null;
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await verifiedUser();
 
-  if (!user?.email) return null;
+  if (!user?.email || !user.email_confirmed_at) return null;
+  const email = user.email.trim().toLowerCase();
 
   const admin = createSupabaseAdminClient();
   const { data: byUserId, error: idError } = await admin
@@ -84,41 +92,34 @@ export async function getCurrentPortalMember(): Promise<PortalMember | null> {
     .maybeSingle();
 
   if (idError) {
-    throw new Error(`Database permission/query error: ${idError.message}`);
+    throw new Error("Could not check portal membership.");
   }
 
-  if (byUserId) return byUserId as PortalMember;
-
-  const { data: byEmail, error: emailError } = await admin
-    .from("portal_members")
-    .select("*")
-    .ilike("email", user.email)
-    .maybeSingle();
-
-  if (emailError) {
-    throw new Error(`Database permission/query error: ${emailError.message}`);
+  if (byUserId) {
+    return byUserId.user_id === user.id ? byUserId as PortalMember : null;
   }
 
-  if (byEmail) {
-    if (!byEmail.user_id) {
-      await admin
-        .from("portal_members")
-        .update({ user_id: user.id })
-        .eq("id", byEmail.id);
-      return { ...(byEmail as PortalMember), user_id: user.id };
-    }
-    return byEmail as PortalMember;
+  // Legacy invitations may use mixed case. Verify each match literally
+  // and only claim a membership if the row is still unlinked.
+  const pattern = email.replace(/[\\%_]/g, "\\$&");
+  const [{ data: byEmail, error: emailError }, { data: invites, error: inviteError }] =
+    await Promise.all([
+      admin.from("portal_members").select("*").ilike("email", pattern).maybeSingle(),
+      admin.from("event_admins").select("id,event_id,email,full_name,organization,created_at")
+        .ilike("email", pattern),
+    ]);
+  if (emailError) throw new Error("Could not check portal membership.");
+  if (byEmail?.email?.toLowerCase() === email) {
+    if (byEmail.user_id) return byEmail.user_id === user.id ? byEmail as PortalMember : null;
+    const { data: linked, error } = await admin.from("portal_members")
+      .update({ user_id: user.id }).eq("id", byEmail.id).eq("email", byEmail.email)
+      .is("user_id", null).select("*").maybeSingle();
+    if (error || linked?.user_id !== user.id) return null;
+    return linked as PortalMember;
   }
-
-  // Fallback: check event-specific collaborator admin invites
-  const { data: eventInvites, error: eventAdminError } = await admin
-    .from("event_admins")
-    .select("id, event_id, full_name, organization, created_at")
-    .ilike("email", user.email);
-
-  if (eventAdminError || !eventInvites || eventInvites.length === 0) {
-    return null;
-  }
+  if (inviteError || !invites?.length) return null;
+  const eventInvites = invites.filter(row => row.email?.toLowerCase() === email);
+  if (!eventInvites.length) return null;
 
   const allowedEventIds = Array.from(
     new Set(eventInvites.map((row) => row.event_id as string).filter(Boolean))
@@ -153,10 +154,7 @@ export async function requirePortalMember(): Promise<PortalMember> {
 
   if (member) return member;
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await verifiedUser();
 
   if (user) {
     redirect("/login?error=no-member");

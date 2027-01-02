@@ -25,7 +25,7 @@ export async function GET() {
   const { data, error } = await query;
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load events." }, { status: 500 });
   }
   return NextResponse.json({ events: data ?? [] });
 }
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not create event." }, { status: 400 });
   }
   return NextResponse.json({ event: data }, { status: 201 });
 }

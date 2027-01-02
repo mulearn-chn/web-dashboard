@@ -55,7 +55,7 @@ export function PortalShell({
   });
 
   const links = [
-    { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+    ...(member.role === "event_admin" ? [] : [{ href: "/dashboard", label: "Overview", icon: LayoutDashboard }]),
     { href: "/dashboard/events", label: "Events", icon: CalendarDays },
     { href: "/dashboard/forms", label: "Forms", icon: FileSpreadsheet },
     ...(member.role === "admin"
@@ -246,7 +246,7 @@ export function PortalShell({
         </nav>
 
         {/* Quick Create CTA */}
-        <div className="mt-5">
+        {member.role !== "event_admin" && <div className="mt-5">
           {isRail ? (
             <Link
               href="/dashboard/events?new=1"
@@ -274,7 +274,7 @@ export function PortalShell({
               </span>
             </Link>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Bottom Account & Controls Dock */}

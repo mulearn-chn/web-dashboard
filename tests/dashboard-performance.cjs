@@ -34,6 +34,10 @@ async function check() {
   let parallel = false;
   let fail = false;
   let authValid = true;
+  let confirmed = true;
+  let invitedOnly = false;
+  let invitedEvent = "other";
+  let inviteEmail = member.email;
   const rest = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const table = url.pathname.split("/").pop();
@@ -47,11 +51,14 @@ async function check() {
     await wait(150);
     if (table === "user") {
       if (!authValid) return res.writeHead(401).end('{"message":"Invalid session"}');
-      return send({ id: "u", email: member.email });
+      return send({ id: "u", email: member.email, email_confirmed_at: confirmed ? "2026-01-01T00:00:00Z" : null });
     }
     if (req.headers.prefer?.includes("count=exact")) res.setHeader("Content-Range", "0-0/1");
     if (req.method === "HEAD") return res.end();
-    if (table === "portal_members") return send([member]);
+    if (table === "portal_members") return send(invitedOnly ? [] : [member]);
+    if (table === "event_admins" && url.searchParams.has("email")) {
+      return send([{ email: inviteEmail, event_id: invitedEvent, full_name: "Fixture" }]);
+    }
     if (table === "events" && url.searchParams.has("slug")) {
       assert.equal(url.searchParams.get("slug"),"eq.campus");
       assert.equal(url.searchParams.get("status"),"in.(published,archived)");
@@ -84,13 +91,18 @@ async function check() {
       return res.writeHead(201).end();
     }
     if (table === "rsvp_forms") {
+      if (url.searchParams.get("select")?.includes("export_token")) return send([{...form,export_token:"fixture"}]);
+      if (invitedOnly && url.searchParams.has("id")) {
+        assert.equal(url.searchParams.get("event_id"), "in.(" + invitedEvent + ")");
+        if (invitedEvent !== form.event_id) return send([]);
+      }
       if (req.method === "PATCH") {
         await wait(500);
         if (fail) return res.writeHead(400).end('{"message":"Simulated failure"}');
         let body = "";
         for await (const chunk of req) body += chunk;
         form.is_open = JSON.parse(body).is_open;
-        return send(form);
+        return send([form]);
       }
       if (url.searchParams.get("select") === "*") return send([form]);
       assert.match(url.searchParams.get("select"), /rsvp_responses\(count\)/);
@@ -273,6 +285,36 @@ async function check() {
     const denied = await page.request.patch(url + "/api/events/event/insights",{data:report.settings});
     assert.equal(denied.status(),403);
     console.log("PASS admin preview, opt-in sharing, small group suppression, desktop/mobile, revocation and roles");
+    const adminApi = url + "/api/team";
+    const formApi = url + "/api/forms/f";
+    assert.equal((await page.request.get(adminApi)).status(),403);
+    assert.equal((await visitor.request.get(adminApi)).status(),401);
+    assert.equal((await visitor.request.get(formApi + "/export")).status(),401);
+    assert.equal((await visitor.request.get(formApi + "/export?token=fixture")).status(),200);
+    confirmed = false;
+    assert.equal((await page.request.get(formApi)).status(),401);
+    confirmed = true;
+    invitedOnly = true;
+    await page.goto(url + "/dashboard");
+    await page.waitForURL(/\/dashboard\/events$/);
+    assert.equal(await page.getByText("New event", {exact:true}).count(),0);
+    assert.equal((await page.request.get(adminApi)).status(),403);
+    assert.equal((await page.request.get(formApi + "/export")).status(),403);
+    assert.equal((await page.request.patch(formApi,{data:{event_id:"event"}})).status(),403);
+    assert.equal((await page.request.patch(formApi,{data:{event_id:null}})).status(),403);
+    assert.equal((await page.request.patch(formApi,{data:{is_open:true}})).status(),404);
+    assert.equal((await page.request.delete(formApi)).status(),404);
+    assert.equal((await page.request.get(formApi)).status(),404);
+    assert.equal(form.is_open, false);
+    invitedEvent = "event";
+    assert.equal((await page.request.get(formApi)).status(),200);
+    assert.equal((await page.request.get(formApi + "/export")).status(),200);
+    assert.equal((await page.request.patch(formApi,{data:{is_open:true}})).status(),200);
+    assert.equal(form.is_open, true);
+    inviteEmail = "unrelated@example.invalid";
+    assert.equal((await page.request.get(formApi)).status(),401);
+    invitedOnly = false;
+    console.log("PASS verified sessions, scoped landing page, roles, form reads, writes and Sheets exports");
     await visitor.close();
     authValid = false;
     await page.goto(url + "/dashboard/forms");

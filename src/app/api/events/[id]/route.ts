@@ -55,7 +55,7 @@ export async function PATCH(
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not update event." }, { status: 400 });
   }
   return NextResponse.json({ event: data });
 }
@@ -80,7 +80,7 @@ export async function DELETE(
   const { error } = await admin.from("events").delete().eq("id", id);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not delete event." }, { status: 400 });
   }
   return NextResponse.json({ ok: true });
 }

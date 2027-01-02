@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -8,7 +9,7 @@ import type { FormField } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-async function loadForm(slug: string) {
+const loadForm = cache(async (slug: string) => {
   if (!isPortalConfigured()) return null;
 
   const admin = createSupabaseAdminClient();
@@ -21,7 +22,7 @@ async function loadForm(slug: string) {
     .maybeSingle();
 
   return form;
-}
+});
 
 export async function generateMetadata({
   params,

@@ -15,15 +15,9 @@ export async function GET(
   const { id } = await context.params;
   const admin = createSupabaseAdminClient();
 
-  const [{ data: form, error: formErr }, { data: responses, error: resErr }] =
-    await Promise.all([
-      admin.from("rsvp_forms").select("*").eq("id", id).single(),
-      admin
-        .from("rsvp_responses")
-        .select("*")
-        .eq("form_id", id)
-        .order("submitted_at", { ascending: false }),
-    ]);
+  let query = admin.from("rsvp_forms").select("*").eq("id", id);
+  if (!isFullPortalMember(member)) query = query.in("event_id", member.allowed_event_ids ?? []);
+  const { data: form, error: formErr } = await query.maybeSingle();
 
   if (formErr || !form) {
     return NextResponse.json({ error: "Form not found." }, { status: 404 });
@@ -31,8 +25,10 @@ export async function GET(
   if (!canAccessEvent(member, form.event_id as string | null)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
+  const { data: responses, error: resErr } = await admin.from("rsvp_responses")
+    .select("*").eq("form_id", id).order("submitted_at", { ascending: false });
   if (resErr) {
-    return NextResponse.json({ error: resErr.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load responses." }, { status: 500 });
   }
 
   return NextResponse.json({ form, responses: responses ?? [] });
@@ -78,26 +74,16 @@ export async function PATCH(
   }
 
   const admin = createSupabaseAdminClient();
-  if (!isFullPortalMember(member)) {
-    const { data: existing } = await admin
-      .from("rsvp_forms")
-      .select("event_id")
-      .eq("id", id)
-      .maybeSingle();
-    if (!canAccessEvent(member, existing?.event_id as string | null)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+  const scoped = !isFullPortalMember(member);
+  if (scoped && "event_id" in updates &&
+      !canAccessEvent(member, typeof updates.event_id === "string" ? updates.event_id : null)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const { data, error } = await admin
-    .from("rsvp_forms")
-    .update(updates)
-    .eq("id", id)
-    .select("*")
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  }
+  let query = admin.from("rsvp_forms").update(updates).eq("id", id);
+  if (scoped) query = query.in("event_id", member.allowed_event_ids ?? []);
+  const { data, error } = await query.select("*").maybeSingle();
+  if (error) return NextResponse.json({ error: "Could not update form." }, { status: 400 });
+  if (!data) return NextResponse.json({ error: "Form not found." }, { status: 404 });
   return NextResponse.json({ form: data });
 }
 
@@ -112,20 +98,12 @@ export async function DELETE(
 
   const { id } = await context.params;
   const admin = createSupabaseAdminClient();
-  if (!isFullPortalMember(member)) {
-    const { data: existing } = await admin
-      .from("rsvp_forms")
-      .select("event_id")
-      .eq("id", id)
-      .maybeSingle();
-    if (!canAccessEvent(member, existing?.event_id as string | null)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-  }
-  const { error } = await admin.from("rsvp_forms").delete().eq("id", id);
-
+  let query = admin.from("rsvp_forms").delete().eq("id", id);
+  if (!isFullPortalMember(member)) query = query.in("event_id", member.allowed_event_ids ?? []);
+  const { data, error } = await query.select("id").maybeSingle();
+  if (!error && !data) return NextResponse.json({ error: "Form not found." }, { status: 404 });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: "Could not delete form." }, { status: 400 });
   }
   return NextResponse.json({ ok: true });
 }
